@@ -1,0 +1,64 @@
+{
+  "produto": "CrunchySync",
+  "descricao": "App Android (Angular + Capacitor) que mostra o histórico da Crunchyroll agrupado por série, mês e temporada, deixa remover séries/episódios, mostra a fila 'Continuar assistindo' (também em widgets da tela inicial) e exporta listas em PDF. Dono usa só o celular.",
+  "comoRodar": {
+    "pasta": "app",
+    "base": [
+      "npm run format:check",
+      "npx vitest run",
+      "npx ng build",
+      "npm run build:bg"
+    ],
+    "servir": "cd app/dist/app/browser && python3 -m http.server {PORTA}",
+    "portaSite": 4350,
+    "portaPainel": 4400
+  },
+  "rotas": ["/ (página única; abas Séries, Episódios, Animes; menu ⋮ com Diagnóstico)"],
+  "fluxosCriticos": [
+    "Abrir o app logado e ver o histórico agrupado por série, com capas",
+    "Remover uma série inteira (confirmação com contagem correta) e remover episódios avulsos",
+    "Aba Animes: ver os animes de uma temporada (vários meses) e de um mês; exportar PDF",
+    "Filtros: texto, datas, 'sem assistir há N meses', aviso de histórico incompleto",
+    "Fila 'Continuar assistindo' (3 estilos/3 tamanhos) e abrir o episódio na Crunchyroll",
+    "Botão Voltar do Android (evento crunchysync:back) em cada tela, sessão expirada, sem rede"
+  ],
+  "superficiesDeSeguranca": [
+    "Títulos de séries/episódios vindos da API: onde aparecem (HTML, atributos, PDF, aria-label)",
+    "Links: crunchysync://series/<id>, https://www.crunchyroll.com/watch/<id>",
+    "localStorage: sessão (token), histórico, metadados, configurações da API editáveis",
+    "Diagnóstico/log: nunca pode conter senha, token ou código da conta",
+    "HTML do PDF gerado a partir de títulos e URLs de capa",
+    "Dependências em runtime (npm audit --omit=dev)"
+  ],
+  "marca": "Tema escuro (zinc-950), laranja Crunchyroll como cor de destaque, textos em português do Brasil, alvos de toque de 48px, foco em celular de tela pequena.",
+  "regrasDoProjeto": [
+    "Leia README.md antes",
+    "Textos da interface em português do Brasil",
+    "Branch claude/new-session-qts7mi; commits com as linhas Co-Authored-By e Claude-Session do ambiente; sem PR",
+    "A API da Crunchyroll é não oficial: o simulador do loop (.loop/harness/mock.cjs) imita os endpoints; partes nativas (login em WebView, widgets, impressão em PDF, atualização por JobScheduler) NÃO rodam no navegador",
+    "Prettier no CI: rode npx prettier --write nos arquivos mudados"
+  ],
+  "usuarios": {
+    "marta": {
+      "dispositivo": "Galaxy S8",
+      "missoes": [
+        "Você assiste vários animes e quer saber quais está acompanhando nesta temporada de outono. Ache essa lista e guarde-a em PDF para mandar a uma amiga.",
+        "Você terminou um anime e quer tirá-lo do histórico da Crunchyroll. Comece a remover, desista no meio, volte e depois remova de verdade.",
+        "Erre de propósito: escolha uma data que não tem nada e tente entender como voltar ao normal."
+      ]
+    },
+    "lucas": {
+      "dispositivo": "Pixel 7",
+      "missoes": [
+        "Com pressa (2 minutos): veja tudo que assistiu em outubro, escolha 3 séries e remova-as de uma vez.",
+        "Segure o dedo numa capa para selecionar, toque rápido em tudo, recarregue a página no meio e use o botão Voltar do celular em cada tela.",
+        "Abra o Diagnóstico no menu, confira a versão, simule sessão expirada e veja se o app o orienta."
+      ]
+    }
+  },
+  "orcamento": {
+    "ciclosMax": 2,
+    "minutosPorAgente": 20,
+    "paralelosMax": 3
+  }
+}
