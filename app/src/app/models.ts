@@ -36,3 +36,10 @@ export interface DeleteOutcome {
   /** true se a sessão caiu no meio: `deleted` traz o que já foi apagado antes disso. */
   expired?: boolean;
 }
+
+/** O que o catálogo informa sobre uma série (além da capa). */
+export interface SeriesMeta {
+  /** Temporada de anime em que a série passa ("winter-2026"), se o catálogo informar. */
+  season: string | null;
+  genres: string[];
+}

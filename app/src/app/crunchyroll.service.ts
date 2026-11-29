@@ -9,11 +9,16 @@ import {
   MAX_RETRIES,
   PAGE_SIZE,
 } from './endpoints';
-import { ContinueItem, extractSeriesCovers, normalizeHistoryItem } from './history';
+import {
+  ContinueItem,
+  extractSeriesCovers,
+  extractSeriesMeta,
+  normalizeHistoryItem,
+} from './history';
 import { normalizeWatchlist } from './watchlist';
 import { NextEpisode, findNext, normalizeCatalogEpisodes, normalizeSeasons } from './queue';
 import { PageFetch } from './page-fetch';
-import { DeleteOutcome, Episode } from './models';
+import { DeleteOutcome, Episode, SeriesMeta } from './models';
 import { Session, SettingsService } from './settings.service';
 import { shapeOf } from './shape';
 
@@ -357,7 +362,15 @@ export class CrunchyrollService {
 
   /** Capas oficiais das séries (em lotes de 20). Falhas não interrompem: devolve o que conseguir. */
   async getSeriesCovers(seriesIds: string[]): Promise<Record<string, string>> {
+    return (await this.getSeriesInfo(seriesIds)).covers;
+  }
+
+  /** Capa, temporada e gêneros de cada série, na mesma consulta ao catálogo (lotes de 20). */
+  async getSeriesInfo(
+    seriesIds: string[],
+  ): Promise<{ covers: Record<string, string>; meta: Record<string, SeriesMeta> }> {
     const covers: Record<string, string> = {};
+    const meta: Record<string, SeriesMeta> = {};
     const tpl = this.settings.config().objectsPath;
     const locale = this.settings.config().locale;
     for (let i = 0; i < seriesIds.length; i += 20) {
@@ -368,13 +381,17 @@ export class CrunchyrollService {
       try {
         const body = await this.authed('GET', tpl.replace('{ids}', ids), { params: { locale } });
         Object.assign(covers, extractSeriesCovers(body));
+        Object.assign(meta, extractSeriesMeta(body));
       } catch (e) {
         if (e instanceof SessionExpiredError) throw e;
         this.diag.log(`capas: lote ${i / 20 + 1} falhou (${(e as Error).message})`);
       }
     }
-    this.diag.log(`capas: ${Object.keys(covers).length} de ${seriesIds.length} séries`);
-    return covers;
+    const withSeason = Object.values(meta).filter((m) => m.season !== null).length;
+    this.diag.log(
+      `capas: ${Object.keys(covers).length} de ${seriesIds.length} séries; temporada em ${withSeason}`,
+    );
+    return { covers, meta };
   }
 
   /**

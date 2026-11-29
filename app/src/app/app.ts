@@ -40,7 +40,17 @@ import {
   mergeArchive,
 } from './history';
 import { NextState, needsResolve } from './queue';
-import { Episode } from './models';
+import { Episode, SeriesMeta } from './models';
+import {
+  ALL_MONTHS,
+  MonthSeries,
+  monthLabel,
+  monthStart,
+  monthsOf,
+  seasonOfSeries,
+  seasonOptions,
+  seriesWatchedIn,
+} from './months';
 import { BackState, backAction } from './navigation';
 import { SettingsService } from './settings.service';
 import { UpdateService } from './update.service';
@@ -62,7 +72,7 @@ import {
   widgetCount,
 } from './widget';
 
-type Tab = 'series' | 'episodes';
+type Tab = 'series' | 'episodes' | 'months';
 /** O que será removido (já com os episódios exatos) e aguarda confirmação. */
 interface Pending {
   kind: 'series' | 'episodes';
@@ -117,13 +127,15 @@ export class App {
   );
   /** Título da série de onde veio a aba Episódios (mostra a faixa "← Todas as séries"). */
   protected readonly drillTitle = signal<string | null>(null);
+  /** De onde veio Episódios (Séries ou Meses): é para onde o Voltar leva. */
+  protected readonly drillOrigin = signal<Tab>('series');
   protected readonly filtersOpen = signal(false);
   protected readonly menuOpen = signal(false);
   protected readonly skeletons = [1, 2, 3, 4, 5, 6];
   /** Rolou o bastante para mostrar o botão "voltar ao topo". */
   protected readonly scrolled = signal(false);
   /** Posição de rolagem de cada aba, para voltar exatamente onde estava. */
-  private readonly scrollPos: Record<Tab, number> = { series: 0, episodes: 0 };
+  private readonly scrollPos: Record<Tab, number> = { series: 0, episodes: 0, months: 0 };
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
   private pressOrigin: { x: number; y: number } | null = null;
   private longPressed = false;
@@ -189,6 +201,66 @@ export class App {
   private readonly queueFailedAt = new Map<string, number>();
   /** Série pedida por toque num widget; abre quando o histórico estiver carregado. */
   private readonly pendingSeries = signal<string | null>(null);
+  // ---- aba Meses: o que você assistiu em cada mês, filtrável por temporada ----
+
+  /** Temporada e gêneros de cada série (do catálogo), guardados no aparelho. */
+  protected readonly seriesMeta = signal<Record<string, SeriesMeta>>(this.settings.loadMeta());
+  /** Mês escolhido ("2026-11" ou "all"); null = o mais recente com algo assistido. */
+  private readonly monthSel = signal<string | null>(null);
+  /** Temporada escolhida ("winter-2026", "?" = sem temporada); '' = todas. */
+  private readonly seasonSel = signal('');
+  protected readonly months = computed(() => monthsOf(this.episodes()));
+  protected readonly activeMonth = computed<string | null>(() => {
+    const sel = this.monthSel();
+    const list = this.months();
+    if (sel === ALL_MONTHS) return ALL_MONTHS;
+    return sel && list.some((m) => m.key === sel) ? sel : (list[0]?.key ?? null);
+  });
+  private readonly monthItems = computed(() => {
+    const month = this.activeMonth();
+    if (!month) return [];
+    const meta = this.seriesMeta();
+    const covers = this.covers();
+    return seriesWatchedIn(this.episodes(), month).map((s) => ({
+      ...s,
+      coverUrl: covers[s.seriesId] ?? s.coverUrl,
+      season: seasonOfSeries(s, meta[s.seriesId]),
+    }));
+  });
+  protected readonly seasonOpts = computed(() => seasonOptions(this.monthItems()));
+  protected readonly activeSeason = computed(() => {
+    const sel = this.seasonSel();
+    return sel && this.seasonOpts().some((o) => o.key === sel) ? sel : '';
+  });
+  protected readonly monthShown = computed<(MonthSeries & { season: string | null })[]>(() => {
+    const sel = this.activeSeason();
+    const items = this.monthItems();
+    if (!sel) return items;
+    return items.filter((i) => (sel === '?' ? i.season === null : i.season === sel));
+  });
+  protected readonly monthSummary = computed(() => {
+    const n = this.monthShown().length;
+    const month = this.activeMonth();
+    const season = this.seasonOpts().find((o) => o.key === this.activeSeason());
+    const when =
+      month === ALL_MONTHS ? 'em todo o histórico' : `em ${monthLabel(month ?? '', true)}`;
+    return `${plural(n, 'anime', 'animes')} ${when}${season ? ` · ${season.label}` : ''}`;
+  });
+  /** O mês escolhido começa antes do que o app enxerga: pode estar incompleto. */
+  protected readonly monthGap = computed(() => {
+    const month = this.activeMonth();
+    const from = this.coverageFrom();
+    if (!month || month === ALL_MONTHS || from === null || !this.mayHaveMore()) return null;
+    return monthStart(month) < from ? from : null;
+  });
+  protected readonly monthLabel = monthLabel;
+  protected selectMonth(key: string): void {
+    this.monthSel.set(key);
+  }
+  protected selectSeason(key: string): void {
+    this.seasonSel.set(key);
+  }
+
   protected readonly widgetStyles = WIDGET_STYLES;
   protected readonly widgetSizes = WIDGET_SIZES;
   protected readonly widgetStyleLabel = WIDGET_STYLE_LABEL;
@@ -487,16 +559,23 @@ export class App {
 
   private async loadCovers(): Promise<void> {
     const known = this.covers();
+    const meta = this.seriesMeta();
+    // Uma só consulta ao catálogo traz capa, temporada e gêneros das séries que faltam.
     const missing = this.allSeries()
       .map((s) => s.seriesId)
-      .filter((id) => !known[id]);
+      .filter((id) => !known[id] || !meta[id]);
     if (missing.length > 0) {
       try {
-        const found = await this.cr.getSeriesCovers(missing);
-        if (Object.keys(found).length > 0) {
-          const merged = { ...this.covers(), ...found };
+        const found = await this.cr.getSeriesInfo(missing);
+        if (Object.keys(found.covers).length > 0) {
+          const merged = { ...this.covers(), ...found.covers };
           this.covers.set(merged);
           this.settings.saveCovers(merged);
+        }
+        if (Object.keys(found.meta).length > 0) {
+          const merged = { ...this.seriesMeta(), ...found.meta };
+          this.seriesMeta.set(merged);
+          this.settings.saveMeta(merged);
         }
       } catch (e) {
         this.handleError(e);
@@ -816,6 +895,7 @@ export class App {
   /** Abre Episódios já filtrado pela série, com a faixa "← Todas as séries" para voltar. */
   protected showSeriesEpisodes(seriesId: string, title: string): void {
     this.scrollPos[this.tab()] = window.scrollY;
+    this.drillOrigin.set(this.tab() === 'months' ? 'months' : 'series');
     this.episodeFilters.set({ ...EMPTY_FILTERS, seriesId });
     this.drillTitle.set(title);
     this.selected.set(new Set());
@@ -828,21 +908,22 @@ export class App {
 
   protected setTab(t: Tab): void {
     if (t === this.tab()) return;
-    if (t === 'series' && this.drillTitle() !== null) return this.backToSeries();
+    if (this.drillTitle() !== null && t !== 'episodes') return this.backToSeries(t);
     this.scrollPos[this.tab()] = window.scrollY;
     this.filtersOpen.set(false);
     this.tab.set(t);
     this.restoreScroll(this.scrollPos[t]);
   }
 
-  /** Volta de Episódios para Séries, desfazendo o filtro de "veio de uma série". */
-  protected backToSeries(): void {
+  /** Sai de Episódios (aberto por uma série) para a aba de origem, desfazendo o filtro da série. */
+  protected backToSeries(to: Tab = this.drillOrigin()): void {
     if (this.drillTitle() !== null) this.episodeFilters.set({ ...EMPTY_FILTERS });
     this.scrollPos[this.tab()] = window.scrollY;
     this.drillTitle.set(null);
     this.filtersOpen.set(false);
-    this.tab.set('series');
-    this.restoreScroll(this.scrollPos.series);
+    const target: Tab = to === 'episodes' ? 'series' : to;
+    this.tab.set(target);
+    this.restoreScroll(this.scrollPos[target]);
   }
 
   /** Rola depois que a aba nova for desenhada (senão a página ainda está curta demais). */

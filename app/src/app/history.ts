@@ -1,4 +1,5 @@
-import { Episode, Series } from './models';
+import { Episode, Series, SeriesMeta } from './models';
+import { pickSeasonTag } from './months';
 import type { NextState } from './queue';
 
 /** Maior imagem de `images.thumbnail` (array de arrays de {width, source}). */
@@ -208,6 +209,21 @@ export function extractSeriesCovers(body: any): Record<string, string> {
   for (const item of body?.data ?? []) {
     const cover = item?.id ? pickSeriesCover(item.images) : null;
     if (cover) out[item.id] = cover;
+  }
+  return out;
+}
+
+/** Resposta de /cms/objects: temporada e gêneros de cada série (série sem os campos fica com null/[]). */
+export function extractSeriesMeta(body: any): Record<string, SeriesMeta> {
+  const out: Record<string, SeriesMeta> = {};
+  for (const item of body?.data ?? []) {
+    if (!item?.id) continue;
+    const m = item.series_metadata ?? {};
+    const genres: unknown[] = Array.isArray(m.tenant_categories) ? m.tenant_categories : [];
+    out[item.id] = {
+      season: pickSeasonTag(m.season_tags),
+      genres: genres.filter((g): g is string => typeof g === 'string'),
+    };
   }
   return out;
 }

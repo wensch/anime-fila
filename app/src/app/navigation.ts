@@ -10,7 +10,7 @@ export interface BackState {
   filtersOpen: boolean;
   selectMode: boolean;
   episodesSelected: number;
-  tab: 'series' | 'episodes';
+  tab: 'series' | 'episodes' | 'months';
 }
 
 export type BackAction =
@@ -27,7 +27,7 @@ export type BackAction =
 
 /**
  * Do mais "por cima" para o mais "por baixo": avisos, menus e painéis fecham primeiro,
- * depois a seleção, depois Episódios volta para Séries, e só então o app sai.
+ * depois a seleção, depois Episódios e Meses voltam para Séries, e só então o app sai.
  * Operações em andamento (remover, conferir histórico, baixar) consomem o Voltar sem fazer nada.
  */
 export function backAction(s: BackState): BackAction {
@@ -39,6 +39,6 @@ export function backAction(s: BackState): BackAction {
   if (s.filtersOpen) return 'closeFilters';
   if (s.tab === 'series' && s.selectMode) return 'exitSelectMode';
   if (s.tab === 'episodes' && s.episodesSelected > 0) return 'clearEpisodeSelection';
-  if (s.tab === 'episodes') return 'toSeries';
+  if (s.tab === 'episodes' || s.tab === 'months') return 'toSeries';
   return 'exit';
 }

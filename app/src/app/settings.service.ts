@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { Episode } from './models';
+import { Episode, SeriesMeta } from './models';
 import { ContinueItem, slimForStorage } from './history';
 import type { NextState } from './queue';
 import {
@@ -24,6 +24,7 @@ const KEY_COVERS = 'crunchysync.covers';
 const KEY_HISTORY = 'crunchysync.history';
 const KEY_NEXT = 'crunchysync.next';
 const KEY_QUEUE = 'crunchysync.queue';
+const KEY_META = 'crunchysync.meta';
 
 interface Stored {
   session: Session | null;
@@ -146,6 +147,24 @@ export class SettingsService {
   setWidgetSize(v: WidgetSize): void {
     this.widgetSize.set(v);
     this.persist();
+  }
+
+  /** Temporada e gêneros de cada série (do catálogo), guardados para não consultar de novo. */
+  loadMeta(): Record<string, SeriesMeta> {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY_META) ?? '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
+    }
+  }
+
+  saveMeta(meta: Record<string, SeriesMeta>): void {
+    try {
+      localStorage.setItem(KEY_META, JSON.stringify(meta));
+    } catch {
+      /* sem armazenamento: busca de novo na próxima abertura */
+    }
   }
 
   /** Última fila "Continuar assistindo" da Crunchyroll: aparece na hora ao abrir, enquanto atualiza. */
