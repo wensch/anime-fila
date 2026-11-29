@@ -48,8 +48,10 @@ import {
   monthLabel,
   monthStart,
   monthsOf,
+  seasonLabel,
   seasonOfSeries,
   seasonOptions,
+  seasonStart,
   seriesWatchedIn,
 } from './months';
 import { BackState, backAction } from './navigation';
@@ -73,7 +75,7 @@ import {
   widgetCount,
 } from './widget';
 
-type Tab = 'series' | 'episodes' | 'months';
+type Tab = 'series' | 'episodes' | 'animes';
 /** O que será removido (já com os episódios exatos) e aguarda confirmação. */
 interface Pending {
   kind: 'series' | 'episodes';
@@ -136,7 +138,7 @@ export class App {
   /** Rolou o bastante para mostrar o botão "voltar ao topo". */
   protected readonly scrolled = signal(false);
   /** Posição de rolagem de cada aba, para voltar exatamente onde estava. */
-  private readonly scrollPos: Record<Tab, number> = { series: 0, episodes: 0, months: 0 };
+  private readonly scrollPos: Record<Tab, number> = { series: 0, episodes: 0, animes: 0 };
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
   private pressOrigin: { x: number; y: number } | null = null;
   private longPressed = false;
@@ -202,14 +204,16 @@ export class App {
   private readonly queueFailedAt = new Map<string, number>();
   /** Série pedida por toque num widget; abre quando o histórico estiver carregado. */
   private readonly pendingSeries = signal<string | null>(null);
-  // ---- aba Meses: o que você assistiu em cada mês, filtrável por temporada ----
+  // ---- aba Animes: o que você assiste por temporada ou por mês (você escolhe um dos dois) ----
 
   /** Temporada e gêneros de cada série (do catálogo), guardados no aparelho. */
   protected readonly seriesMeta = signal<Record<string, SeriesMeta>>(this.settings.loadMeta());
+  /** Como agrupar: pela temporada de anime (padrão) ou pelo mês em que você assistiu. */
+  protected readonly animeMode = signal<'season' | 'month'>('season');
   /** Mês escolhido ("2026-11" ou "all"); null = o mais recente com algo assistido. */
   private readonly monthSel = signal<string | null>(null);
-  /** Temporada escolhida ("winter-2026", "?" = sem temporada); '' = todas. */
-  private readonly seasonSel = signal('');
+  /** Temporada escolhida ("fall-2026" ou "?" = sem temporada); null = a mais recente. */
+  private readonly seasonSel = signal<string | null>(null);
   protected readonly months = computed(() => monthsOf(this.episodes()));
   protected readonly activeMonth = computed<string | null>(() => {
     const sel = this.monthSel();
@@ -217,7 +221,29 @@ export class App {
     if (sel === ALL_MONTHS) return ALL_MONTHS;
     return sel && list.some((m) => m.key === sel) ? sel : (list[0]?.key ?? null);
   });
-  private readonly monthItems = computed(() => {
+  /** Todas as séries do histórico, com a temporada de cada uma. */
+  private readonly allAnimes = computed(() => {
+    const meta = this.seriesMeta();
+    const covers = this.covers();
+    return seriesWatchedIn(this.episodes(), ALL_MONTHS).map((s) => ({
+      ...s,
+      coverUrl: covers[s.seriesId] ?? s.coverUrl,
+      season: seasonOfSeries(s, meta[s.seriesId]),
+    }));
+  });
+  protected readonly seasonOpts = computed(() => seasonOptions(this.allAnimes()));
+  protected readonly activeSeason = computed<string | null>(() => {
+    const sel = this.seasonSel();
+    const list = this.seasonOpts();
+    return sel && list.some((o) => o.key === sel) ? sel : (list[0]?.key ?? null);
+  });
+  /** A lista na tela: os animes da temporada escolhida ou os vistos no mês escolhido. */
+  protected readonly animeShown = computed<(MonthSeries & { season: string | null })[]>(() => {
+    if (this.animeMode() === 'season') {
+      const sel = this.activeSeason();
+      if (sel === null) return [];
+      return this.allAnimes().filter((i) => (sel === '?' ? i.season === null : i.season === sel));
+    }
     const month = this.activeMonth();
     if (!month) return [];
     const meta = this.seriesMeta();
@@ -228,55 +254,57 @@ export class App {
       season: seasonOfSeries(s, meta[s.seriesId]),
     }));
   });
-  protected readonly seasonOpts = computed(() => seasonOptions(this.monthItems()));
-  protected readonly activeSeason = computed(() => {
-    const sel = this.seasonSel();
-    return sel && this.seasonOpts().some((o) => o.key === sel) ? sel : '';
-  });
-  protected readonly monthShown = computed<(MonthSeries & { season: string | null })[]>(() => {
-    const sel = this.activeSeason();
-    const items = this.monthItems();
-    if (!sel) return items;
-    return items.filter((i) => (sel === '?' ? i.season === null : i.season === sel));
-  });
-  protected readonly monthSummary = computed(() => {
-    const n = this.monthShown().length;
+  /** Nome do que está sendo mostrado: "Outono 2026" ou "novembro de 2026". */
+  private readonly animeScope = computed(() => {
+    if (this.animeMode() === 'season') {
+      const key = this.activeSeason();
+      return key ? seasonLabel(key) : '';
+    }
     const month = this.activeMonth();
-    const season = this.seasonOpts().find((o) => o.key === this.activeSeason());
-    const when =
-      month === ALL_MONTHS ? 'em todo o histórico' : `em ${monthLabel(month ?? '', true)}`;
-    return `${plural(n, 'anime', 'animes')} ${when}${season ? ` · ${season.label}` : ''}`;
+    return month === ALL_MONTHS ? 'todo o histórico' : monthLabel(month ?? '', true);
   });
-  /** O mês escolhido começa antes do que o app enxerga: pode estar incompleto. */
-  protected readonly monthGap = computed(() => {
-    const month = this.activeMonth();
+  protected readonly animeSummary = computed(() => {
+    const n = plural(this.animeShown().length, 'anime', 'animes');
+    return this.animeMode() === 'season'
+      ? `${n} que você acompanha em ${this.animeScope()}`
+      : `${n} em ${this.animeScope()}`;
+  });
+  /** O período escolhido começa antes do que o app enxerga do histórico: pode estar incompleto. */
+  protected readonly animeGap = computed(() => {
     const from = this.coverageFrom();
-    if (!month || month === ALL_MONTHS || from === null || !this.mayHaveMore()) return null;
-    return monthStart(month) < from ? from : null;
+    if (from === null || !this.mayHaveMore()) return null;
+    let start = 0;
+    if (this.animeMode() === 'season') {
+      const key = this.activeSeason();
+      start = key && key !== '?' ? seasonStart(key) : 0;
+    } else {
+      const month = this.activeMonth();
+      start = month && month !== ALL_MONTHS ? monthStart(month) : 0;
+    }
+    return start !== 0 && start < from ? from : null;
   });
   protected readonly monthLabel = monthLabel;
   protected readonly exportingPdf = signal(false);
 
   /**
-   * Exporta em PDF a lista que está na tela (mês e temporada escolhidos): no celular abre a impressão
+   * Exporta em PDF a lista que está na tela (temporada ou mês escolhido): no celular abre a impressão
    * do Android ("Salvar como PDF"); no navegador abre uma janela e chama o diálogo de impressão.
    */
-  protected async exportMonthPdf(): Promise<void> {
-    const items = this.monthShown();
+  protected async exportAnimesPdf(): Promise<void> {
+    const items = this.animeShown();
     if (items.length === 0 || this.exportingPdf()) return;
-    const month = this.activeMonth();
-    const season = this.seasonOpts().find((o) => o.key === this.activeSeason());
+    const scope = this.animeScope();
     const title =
-      month === ALL_MONTHS
-        ? 'Animes assistidos'
-        : `Animes assistidos em ${monthLabel(month ?? '', true)}`;
+      this.animeMode() === 'season'
+        ? `Animes da temporada ${scope}`
+        : `Animes assistidos em ${scope}`;
     const html = buildAnimeListHtml({
-      title: season ? `${title} · ${season.label}` : title,
-      subtitle: this.monthSummary(),
+      title,
+      subtitle: this.animeSummary(),
       items: items.map((i) => ({ title: i.title, coverUrl: i.coverUrl })),
       generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
     });
-    const name = pdfFileName(season ? `${title} - ${season.label}` : title);
+    const name = pdfFileName(title);
     this.exportingPdf.set(true);
     try {
       if (Capacitor.isNativePlatform()) {
@@ -294,6 +322,10 @@ export class App {
     } finally {
       this.exportingPdf.set(false);
     }
+  }
+
+  protected setAnimeMode(mode: 'season' | 'month'): void {
+    this.animeMode.set(mode);
   }
   protected selectMonth(key: string): void {
     this.monthSel.set(key);
@@ -936,7 +968,7 @@ export class App {
   /** Abre Episódios já filtrado pela série, com a faixa "← Todas as séries" para voltar. */
   protected showSeriesEpisodes(seriesId: string, title: string): void {
     this.scrollPos[this.tab()] = window.scrollY;
-    this.drillOrigin.set(this.tab() === 'months' ? 'months' : 'series');
+    this.drillOrigin.set(this.tab() === 'animes' ? 'animes' : 'series');
     this.episodeFilters.set({ ...EMPTY_FILTERS, seriesId });
     this.drillTitle.set(title);
     this.selected.set(new Set());

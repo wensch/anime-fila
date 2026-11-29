@@ -140,6 +140,14 @@ export function parseSeasonTag(tag: unknown): string | null {
   return m ? `${m[1] === 'autumn' ? 'fall' : m[1]}-${m[2]}` : null;
 }
 
+/** Primeiro instante da temporada ("fall-2026" -> 1/out/2026, horário do aparelho); 0 se inválida. */
+export function seasonStart(key: string): number {
+  const m = SEASON_RE.exec(key);
+  if (!m) return 0;
+  const name = m[1] === 'autumn' ? 'fall' : m[1];
+  return new Date(Number(m[2]), SEASONS.indexOf(name as never) * 3, 1).getTime();
+}
+
 /** Valor para ordenar temporadas no tempo (ano e estação). */
 export function seasonOrder(key: string): number {
   const m = SEASON_RE.exec(key);

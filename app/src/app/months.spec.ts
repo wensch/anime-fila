@@ -12,6 +12,7 @@ import {
   seasonLabel,
   seasonOfSeries,
   seasonOptions,
+  seasonStart,
   seriesWatchedIn,
 } from './months';
 import { extractSeriesMeta } from './history';
@@ -112,6 +113,15 @@ describe('temporadas', () => {
     expect(seasonOfSeries(s, { season: null, genres: [] })).toBe('winter-2026');
     expect(seasonOfSeries(s, undefined)).toBe('winter-2026');
     expect(seasonOfSeries({ firstAired: null }, undefined)).toBeNull();
+  });
+
+  it('início de cada temporada', () => {
+    expect(seasonStart('winter-2026')).toBe(new Date(2026, 0, 1).getTime());
+    expect(seasonStart('spring-2026')).toBe(new Date(2026, 3, 1).getTime());
+    expect(seasonStart('summer-2026')).toBe(new Date(2026, 6, 1).getTime());
+    expect(seasonStart('fall-2026')).toBe(new Date(2026, 9, 1).getTime());
+    expect(seasonStart('autumn-2025')).toBe(new Date(2025, 9, 1).getTime());
+    expect(seasonStart('?')).toBe(0);
   });
 
   it('opções do filtro: mais recente primeiro, contagem, "Sem temporada" no fim', () => {

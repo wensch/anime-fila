@@ -24,8 +24,8 @@ describe('botão Voltar', () => {
     expect(backAction(st({ tab: 'episodes' }))).toBe('toSeries');
   });
   it('de Meses também volta para Séries', () => {
-    expect(backAction(st({ tab: 'months' }))).toBe('toSeries');
-    expect(backAction(st({ tab: 'months', menuOpen: true }))).toBe('closeMenu');
+    expect(backAction(st({ tab: 'animes' }))).toBe('toSeries');
+    expect(backAction(st({ tab: 'animes', menuOpen: true }))).toBe('closeMenu');
   });
   it('fecha painéis e menus antes de navegar', () => {
     expect(backAction(st({ tab: 'episodes', filtersOpen: true }))).toBe('closeFilters');

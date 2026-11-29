@@ -10,7 +10,7 @@ export interface BackState {
   filtersOpen: boolean;
   selectMode: boolean;
   episodesSelected: number;
-  tab: 'series' | 'episodes' | 'months';
+  tab: 'series' | 'episodes' | 'animes';
 }
 
 export type BackAction =
@@ -39,6 +39,6 @@ export function backAction(s: BackState): BackAction {
   if (s.filtersOpen) return 'closeFilters';
   if (s.tab === 'series' && s.selectMode) return 'exitSelectMode';
   if (s.tab === 'episodes' && s.episodesSelected > 0) return 'clearEpisodeSelection';
-  if (s.tab === 'episodes' || s.tab === 'months') return 'toSeries';
+  if (s.tab === 'episodes' || s.tab === 'animes') return 'toSeries';
   return 'exit';
 }
