@@ -15,6 +15,7 @@ import {
   ARCHIVE_MAX,
   ApiConfig,
   EPISODE_LIMITS,
+  isCrunchyrollUrl,
   FULL_SCAN_LIMIT,
   MAX_REMOVE_ROUNDS,
   NEXT_RETRY_MS,
@@ -198,6 +199,8 @@ export class App {
   private readonly widgetItems = computed(() => toWidgetPayload(this.queueItems()));
   private lastWidgetKey = '';
   private lastRefreshAt = 0;
+  /** Sobe a cada logout: resposta atrasada de antes dele é descartada (não ressuscita a conta antiga). */
+  private authEpoch = 0;
   /** Próximo episódio de cada série (plano B quando a lista da Crunchyroll não está disponível). */
   protected readonly nextStates = signal<Record<string, NextState>>(this.settings.loadNext());
   private resolvingQueue = false;
@@ -309,6 +312,7 @@ export class App {
     try {
       if (Capacitor.isNativePlatform()) {
         await PdfPrint.print({ html, title: name });
+        this.notice.set('Na tela de impressão, escolha "Salvar como PDF".');
       } else {
         const w = window.open('', '_blank');
         if (!w) throw new Error('janela bloqueada');
@@ -316,6 +320,7 @@ export class App {
         w.document.close();
         w.focus();
         setTimeout(() => w.print(), 600);
+        this.notice.set('Na janela de impressão, escolha "Salvar como PDF".');
       }
     } catch {
       this.notice.set('Não consegui preparar o PDF.');
@@ -394,9 +399,10 @@ export class App {
     const n = p.episodes.length;
     const what = plural(n, 'episódio', 'episódios');
     const verb = n === 1 ? 'será apagado' : 'serão apagados';
+    const name = p.kind === 'series' && p.seriesCount === 1 ? p.episodes[0]?.seriesTitle : null;
     let text =
       p.kind === 'series'
-        ? `${what} de ${plural(p.seriesCount, 'série', 'séries')} ${verb} do histórico.`
+        ? `${name ? `"${name}": ` : ''}${what} de ${plural(p.seriesCount, 'série', 'séries')} ${verb} do histórico.`
         : `${what} ${verb} do histórico.`;
     if (p.extra > 0) text += ` Inclui ${p.extra} que não estavam na lista carregada.`;
     if (p.catalogIds.length > 0) {
@@ -486,13 +492,13 @@ export class App {
       void this.update.checkIfDue();
       this.refreshIfStale();
     });
+    // Carrega a última lista guardada mesmo sem sessão (expirou): o novo login não perde o que o
+    // app acumulou além da janela da Crunchyroll. Só "Sair da conta" apaga.
+    const cached = this.settings.loadHistoryCache();
+    if (cached.length > 0) this.episodes.set(cached);
     if (this.loggedIn()) {
       // Mostra na hora a última lista guardada e atualiza por trás.
-      const cached = this.settings.loadHistoryCache();
-      if (cached.length > 0) {
-        this.episodes.set(cached);
-        this.loaded.set(true);
-      }
+      if (cached.length > 0) this.loaded.set(true);
       void this.refresh();
     }
   }
@@ -513,6 +519,7 @@ export class App {
   }
 
   protected async logout(): Promise<void> {
+    this.authEpoch++;
     await this.cr.logout();
     this.settings.clearHistoryCache();
     this.settings.clearNext();
@@ -524,6 +531,7 @@ export class App {
     this.selected.set(new Set());
     this.selectedSeries.set(new Set());
     this.error.set(null);
+    this.loginError.set(null);
     this.challenge.set(false);
     this.drillTitle.set(null);
     this.seriesFilters.set({ ...EMPTY_FILTERS });
@@ -543,12 +551,21 @@ export class App {
   // ---- dados ----
 
   protected async refresh(): Promise<void> {
+    const epoch = this.authEpoch;
     this.loading.set(true);
     this.error.set(null);
     try {
       const scan = await this.cr.scanHistory(this.settings.maxEpisodes());
+      if (epoch !== this.authEpoch) return; // saiu da conta durante a carga
       // O que saiu da janela da API continua guardado no aparelho (histórico acumulado).
-      this.episodes.set(mergeArchive(scan.episodes, this.episodes(), scan.capped, ARCHIVE_MAX));
+      if (scan.episodes.length === 0 && this.episodes().length > 0) {
+        this.notice.set('A Crunchyroll devolveu o histórico vazio: mantive o último guardado.');
+      }
+      // O acumulado só vale para a mesma conta; outra conta começa do zero.
+      const owner = this.settings.historyOwner();
+      const account = this.settings.session()?.accountId;
+      const archive = !owner || !account || owner === account ? this.episodes() : [];
+      this.episodes.set(mergeArchive(scan.episodes, archive, scan.capped, ARCHIVE_MAX));
       this.mayHaveMore.set(scan.capped);
       this.settings.saveHistoryCache(this.episodes());
       this.lastRefreshAt = Date.now();
@@ -559,7 +576,7 @@ export class App {
       void this.loadWatchlist();
       void this.resolveQueue();
     } catch (e) {
-      this.handleError(e);
+      if (epoch === this.authEpoch) this.handleError(e);
     } finally {
       this.loading.set(false);
     }
@@ -573,6 +590,7 @@ export class App {
   private async resolveQueue(): Promise<void> {
     if (this.resolvingQueue) return;
     this.resolvingQueue = true;
+    const epoch = this.authEpoch;
     try {
       const now = Date.now();
       const states = this.nextStates();
@@ -606,6 +624,7 @@ export class App {
         }
       };
       await Promise.all(Array.from({ length: QUEUE_CONCURRENCY }, () => worker()));
+      if (epoch !== this.authEpoch) return;
       // Guarda só as séries que ainda estão no histórico.
       const alive = new Set(this.episodes().map((x) => x.seriesId));
       const pruned = Object.fromEntries(
@@ -619,18 +638,21 @@ export class App {
 
   /** Busca a lista "Continuar assistindo" da Crunchyroll; sem ela, vale a fila montada do histórico. */
   private async loadWatchlist(): Promise<void> {
+    const epoch = this.authEpoch;
     try {
       const items = await this.cr.getWatchlist();
+      if (epoch !== this.authEpoch) return;
       if (items !== null) {
         this.watchlist.set(items);
         this.settings.saveQueue(items);
       }
     } catch (e) {
-      this.handleError(e);
+      if (epoch === this.authEpoch) this.handleError(e);
     }
   }
 
   private async loadCovers(): Promise<void> {
+    const epoch = this.authEpoch;
     const known = this.covers();
     const meta = this.seriesMeta();
     // Uma só consulta ao catálogo traz capa, temporada e gêneros das séries que faltam.
@@ -640,6 +662,7 @@ export class App {
     if (missing.length > 0) {
       try {
         const found = await this.cr.getSeriesInfo(missing);
+        if (epoch !== this.authEpoch) return;
         if (Object.keys(found.covers).length > 0) {
           const merged = { ...this.covers(), ...found.covers };
           this.covers.set(merged);
@@ -752,7 +775,7 @@ export class App {
 
   protected removeSelected(): void {
     const ids = this.selected();
-    const episodes = this.episodes().filter((e) => ids.has(e.episodeId));
+    const episodes = this.visibleEpisodes().filter((e) => ids.has(e.episodeId));
     if (episodes.length === 0) return;
     this.pending.set({
       kind: 'episodes',
@@ -848,11 +871,28 @@ export class App {
       if (goneAll.size > 0) {
         this.episodes.update((list) => list.filter((e) => !goneAll.has(e.episodeId)));
         this.settings.saveHistoryCache(this.episodes());
+        // A fila "Continuar assistindo" (e os widgets) não pode seguir mostrando o que acabou de sair.
+        const queue = this.watchlist();
+        if (queue) {
+          const left = queue.filter(
+            (c) =>
+              !goneAll.has(c.episodeId) &&
+              !(p.kind === 'series' && p.seriesIds.includes(c.seriesId)),
+          );
+          if (left.length !== queue.length) {
+            this.watchlist.set(left);
+            this.settings.saveQueue(left);
+          }
+        }
         this.selected.update((s) => new Set([...s].filter((id) => !goneAll.has(id))));
         const alive = new Set(this.allSeries().map((s) => s.seriesId));
         this.selectedSeries.update((s) => new Set([...s].filter((id) => alive.has(id))));
       }
-      if (p.kind === 'series') this.selectMode.set(false);
+      if (p.kind === 'series') {
+        // Cancelada ou concluída: não sobra seleção "fantasma" nem a barra de remover sem saída.
+        this.selectMode.set(false);
+        this.selectedSeries.set(new Set());
+      }
       this.removing.set(false);
       this.removeProgress.set(null);
       this.pending.set(null);
@@ -903,6 +943,13 @@ export class App {
     const target = this.tab() === 'series' ? this.seriesFilters : this.episodeFilters;
     target.update((f) => ({ ...f, ...patch }));
     this.limit.set(PAGE);
+    if (this.tab() === 'episodes') this.pruneSelection();
+  }
+
+  /** Tira da seleção o que o filtro atual esconde: a barra só remove o que a tela mostra. */
+  private pruneSelection(): void {
+    const visible = new Set(this.visibleEpisodes().map((e) => e.episodeId));
+    this.selected.update((s) => new Set([...s].filter((id) => visible.has(id))));
   }
 
   protected setNumber(key: 'epMin' | 'epMax', raw: string): void {
@@ -928,6 +975,7 @@ export class App {
     } else {
       this.episodeFilters.set({ ...EMPTY_FILTERS });
       this.drillTitle.set(null);
+      this.pruneSelection();
     }
     this.limit.set(PAGE);
   }
@@ -989,8 +1037,11 @@ export class App {
   }
 
   /** Sai de Episódios (aberto por uma série) para a aba de origem, desfazendo o filtro da série. */
-  protected backToSeries(to: Tab = this.drillOrigin()): void {
-    if (this.drillTitle() !== null) this.episodeFilters.set({ ...EMPTY_FILTERS });
+  protected backToSeries(to?: Tab): void {
+    const drilling = this.drillTitle() !== null;
+    // A origem só vale enquanto há uma série aberta; fora disso o Voltar sempre vai para Séries.
+    to ??= drilling ? this.drillOrigin() : 'series';
+    if (drilling) this.episodeFilters.set({ ...EMPTY_FILTERS });
     this.scrollPos[this.tab()] = window.scrollY;
     this.drillTitle.set(null);
     this.filtersOpen.set(false);
@@ -1044,9 +1095,11 @@ export class App {
     }
   }
 
-  protected coverClick(seriesId: string): void {
+  /** Toque no card: em modo seleção marca/desmarca; fora dele abre os episódios da série. */
+  protected cardClick(seriesId: string, title: string): void {
     if (Date.now() < this.suppressClickUntil) return;
     if (this.selectMode()) this.toggleSeries(seriesId);
+    else this.showSeriesEpisodes(seriesId, title);
   }
 
   // ---- menu, diagnóstico e botão Voltar ----
@@ -1105,6 +1158,10 @@ export class App {
   // ---- configuração e diagnóstico ----
 
   protected saveConfig(values: Partial<Record<keyof ApiConfig, string>>): void {
+    if (values.baseUrl !== undefined && !isCrunchyrollUrl(values.baseUrl)) {
+      this.notice.set('URL base inválida: use https://www.crunchyroll.com (só crunchyroll.com).');
+      return;
+    }
     this.settings.setConfig({ ...this.settings.config(), ...values });
     this.notice.set('Configurações salvas.');
   }
@@ -1121,8 +1178,10 @@ export class App {
 
   private handleError(e: unknown): void {
     if (e instanceof SessionExpiredError) {
-      this.episodes.set([]);
+      // O histórico guardado fica (só aparece depois de entrar de novo); fecha o Diagnóstico para o
+      // aviso e o botão Entrar ficarem à vista.
       this.loaded.set(false);
+      this.showDiag.set(false);
       this.loginError.set('Sua sessão expirou. Entre novamente.');
     } else if (e instanceof ApiError) {
       this.error.set(e.message);

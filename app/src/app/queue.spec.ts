@@ -172,12 +172,12 @@ describe('normalização do catálogo', () => {
           sequence_number: 4,
           premium_available_date: '2026-09-01T00:00:00Z',
           episode_air_date: '2026-08-01T00:00:00Z',
-          images: { thumbnail: [[{ width: 640, source: 'big' }]] },
+          images: { thumbnail: [[{ width: 640, source: 'https://img/big' }]] },
         },
       ],
     });
     expect(e.releasedAt).toBe('2026-09-01T00:00:00Z');
-    expect(e.coverUrl).toBe('big');
+    expect(e.coverUrl).toBe('https://img/big');
     expect(e.number).toBe(4);
   });
 });

@@ -2,13 +2,16 @@ import { Episode, Series, SeriesMeta } from './models';
 import { pickSeasonTag } from './months';
 import type { NextState } from './queue';
 
+/** Endereço de imagem aceito: só https (nada de http, file: ou javascript:). */
+const httpsOnly = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//i.test(u);
+
 /** Maior imagem de `images.thumbnail` (array de arrays de {width, source}). */
 export function pickLargestImage(images: any): string | null {
   const sets: any[][] = images?.thumbnail ?? images?.poster_tall ?? [];
   let best: { width?: number; source: string } | null = null;
   for (const variants of sets) {
     for (const img of variants ?? []) {
-      if (img?.source && (!best || (img.width ?? 0) > (best.width ?? 0))) best = img;
+      if (httpsOnly(img?.source) && (!best || (img.width ?? 0) > (best.width ?? 0))) best = img;
     }
   }
   return best?.source ?? null;
@@ -195,7 +198,7 @@ export function filterSeries(
 export function pickSeriesCover(images: any): string | null {
   for (const key of ['poster_wide', 'poster_tall']) {
     const flat: { width?: number; source?: string }[] = (images?.[key] ?? []).flat();
-    const valid = flat.filter((i) => i?.source);
+    const valid = flat.filter((i) => httpsOnly(i?.source));
     if (valid.length === 0) continue;
     const sorted = [...valid].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
     return (sorted.find((i) => (i.width ?? 0) >= 640) ?? sorted[sorted.length - 1]).source!;
@@ -277,6 +280,8 @@ export function mergeArchive(
   mayHaveMore: boolean,
   limit: number,
 ): Episode[] {
+  // Resposta vazia com histórico guardado: tratada como falha passageira, não como "apagou tudo".
+  if (fresh.length === 0 && archive.length > 0) return archive;
   if (!mayHaveMore) return fresh;
   const have = new Set(fresh.map((e) => e.episodeId));
   const oldest = coverageStart(fresh) ?? Infinity;

@@ -1,4 +1,8 @@
-<main class="mx-auto max-w-5xl px-4 pb-28">
+<main
+  class="mx-auto max-w-5xl px-4 pb-28"
+  [attr.inert]="pending() || update.available() ? '' : null"
+  [attr.aria-hidden]="pending() || update.available() ? 'true' : null"
+>
   <header
     class="flex items-center justify-between gap-3 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]"
   >
@@ -806,7 +810,7 @@
               >
                 <div
                   class="relative aspect-video select-none bg-zinc-800 [-webkit-touch-callout:none]"
-                  (click)="coverClick(s.seriesId)"
+                  (click)="cardClick(s.seriesId, s.title)"
                   (pointerdown)="pressStart($event, s.seriesId)"
                   (pointermove)="pressMove($event)"
                   (pointerup)="pressCancel()"
@@ -848,8 +852,16 @@
                   }
                 </div>
                 <div class="space-y-2 p-3">
-                  <h2 class="line-clamp-2 text-sm font-semibold leading-tight">{{ s.title }}</h2>
-                  <p class="text-xs text-zinc-400">
+                  <h2
+                    class="line-clamp-2 cursor-pointer text-sm font-semibold leading-tight"
+                    (click)="cardClick(s.seriesId, s.title)"
+                  >
+                    {{ s.title }}
+                  </h2>
+                  <p
+                    class="cursor-pointer text-xs text-zinc-400"
+                    (click)="cardClick(s.seriesId, s.title)"
+                  >
                     {{ plural(s.episodeCount, 'episódio', 'episódios') }}
                     @if (s.lastWatchedAt) {
                       ·
@@ -1265,9 +1277,11 @@
     class="fixed inset-0 z-20 flex items-end justify-center bg-black/70 p-4 sm:items-center"
     role="dialog"
     aria-modal="true"
+    aria-labelledby="dlg-remove-title"
+    (keydown.escape)="closePending()"
   >
     <div appDialogFocus class="w-full max-w-sm space-y-4 rounded-2xl bg-zinc-900 p-5 outline-none">
-      <h2 class="text-lg font-semibold">Remover do histórico?</h2>
+      <h2 id="dlg-remove-title" class="text-lg font-semibold">Remover do histórico?</h2>
       <p class="text-sm text-zinc-300">{{ pendingText() }} Esta ação não pode ser desfeita.</p>
 
       @if (removeProgress(); as prog) {
@@ -1326,9 +1340,11 @@
     class="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 sm:items-center"
     role="dialog"
     aria-modal="true"
+    aria-labelledby="dlg-update-title"
+    (keydown.escape)="update.progress() === null && update.dismiss()"
   >
     <div appDialogFocus class="w-full max-w-sm space-y-4 rounded-2xl bg-zinc-900 p-5 outline-none">
-      <h2 class="text-lg font-semibold">Nova versão disponível</h2>
+      <h2 id="dlg-update-title" class="text-lg font-semibold">Nova versão disponível</h2>
       <p class="text-sm text-zinc-300">
         O build #{{ build }} está disponível (você tem o #{{ update.currentBuild }}). O app baixa a
         atualização e abre a confirmação de instalação do Android. Seu login continua.

@@ -10,7 +10,13 @@ import {
   isWidgetSize,
   isWidgetStyle,
 } from './widget';
-import { ApiConfig, DEFAULT_CONFIG, DEFAULT_MAX_EPISODES, EPISODE_LIMITS } from './endpoints';
+import {
+  ApiConfig,
+  DEFAULT_CONFIG,
+  DEFAULT_MAX_EPISODES,
+  EPISODE_LIMITS,
+  isCrunchyrollUrl,
+} from './endpoints';
 
 export interface Session {
   accessToken: string;
@@ -23,6 +29,7 @@ const KEY = 'crunchysync.v2';
 const KEY_COVERS = 'crunchysync.covers';
 const KEY_HISTORY = 'crunchysync.history';
 const KEY_NEXT = 'crunchysync.next';
+const KEY_OWNER = 'crunchysync.historyOwner';
 const KEY_QUEUE = 'crunchysync.queue';
 const KEY_META = 'crunchysync.meta';
 
@@ -35,13 +42,18 @@ interface Stored {
   widgetSize: WidgetSize;
 }
 
+/** Um endereço base que não é da Crunchyroll (guardado por engano ou adulterado) volta ao padrão. */
+function safeConfig(cfg: ApiConfig): ApiConfig {
+  return isCrunchyrollUrl(cfg.baseUrl) ? cfg : { ...cfg, baseUrl: DEFAULT_CONFIG.baseUrl };
+}
+
 function load(): Stored {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (parsed) {
       return {
         session: parsed.session ?? null,
-        config: { ...DEFAULT_CONFIG, ...parsed.config },
+        config: safeConfig({ ...DEFAULT_CONFIG, ...parsed.config }),
         deviceId: parsed.deviceId || crypto.randomUUID(),
         maxEpisodes: EPISODE_LIMITS.includes(parsed.maxEpisodes)
           ? parsed.maxEpisodes
@@ -113,7 +125,22 @@ export class SettingsService {
     }
   }
 
+  /** De qual conta é o histórico guardado (null = não se sabe): outra conta não herda o acumulado. */
+  historyOwner(): string | null {
+    try {
+      return localStorage.getItem(KEY_OWNER);
+    } catch {
+      return null;
+    }
+  }
+
   saveHistoryCache(episodes: Episode[]): void {
+    try {
+      const owner = this.session()?.accountId;
+      if (owner) localStorage.setItem(KEY_OWNER, owner);
+    } catch {
+      /* sem armazenamento */
+    }
     const slim = slimForStorage(episodes);
     try {
       localStorage.setItem(KEY_HISTORY, JSON.stringify(slim));
@@ -129,6 +156,7 @@ export class SettingsService {
 
   clearHistoryCache(): void {
     try {
+      localStorage.removeItem(KEY_OWNER);
       localStorage.removeItem(KEY_HISTORY);
     } catch {
       /* ignora */

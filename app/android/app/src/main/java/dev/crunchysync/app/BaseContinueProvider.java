@@ -28,6 +28,8 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "dev.crunchysync.app.REFRESH_WIDGETS";
     /** Tempo máximo de uma atualização iniciada por broadcast (o sistema dá ~60 s antes de acusar travamento). */
     private static final long RECEIVER_TIMEOUT_MS = 45_000L;
+    /** Intervalo mínimo entre duas buscas manuais pelo botão do widget. */
+    private static final long MIN_MANUAL_GAP_MS = 20_000L;
 
     /** Layout do estilo. */
     protected abstract int layoutId();
@@ -47,6 +49,11 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
         if (ACTION_REFRESH.equals(action)) {
             // Botão de atualizar: busca agora, sem o app aberto.
             final PendingResult pr = goAsync();
+            // Toques em sequência não disparam várias buscas: ignora se a última começou há pouco.
+            if (System.currentTimeMillis() - SyncStore.lastAttempt(ctx) < MIN_MANUAL_GAP_MS) {
+                pr.finish();
+                return;
+            }
             BackgroundSync.start(ctx, true, RECEIVER_TIMEOUT_MS, pr::finish);
             return;
         }

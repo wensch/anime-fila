@@ -35,6 +35,16 @@ describe('lista "Continuar assistindo" da Crunchyroll', () => {
     expect(normalizeWatchlist({ data: [] })).toEqual([]);
   });
 
+  it('campo renomeado em todos os itens: formato desconhecido (null), não "fila vazia"', () => {
+    const renamed = item('A');
+    delete (renamed.panel.episode_metadata as any).series_id;
+    expect(
+      normalizeWatchlist({ data: [renamed, item('B', {}, { series_id: undefined })] }),
+    ).toBeNull();
+    // um item reconhecido já basta para confiar no formato
+    expect(normalizeWatchlist({ data: [renamed, item('B')] })).toHaveLength(1);
+  });
+
   it('mostra o próximo episódio de cada série, com data de lançamento', () => {
     const [c] = normalizeWatchlist({ data: [item('A')] })!;
     expect(c).toMatchObject({

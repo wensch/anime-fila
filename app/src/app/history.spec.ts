@@ -30,8 +30,8 @@ const raw = (id: string, seriesId: string, played: string | null, num = 1) => ({
     images: {
       thumbnail: [
         [
-          { width: 320, source: `small-${id}` },
-          { width: 1280, source: `big-${id}` },
+          { width: 320, source: `https://img/small-${id}` },
+          { width: 1280, source: `https://img/big-${id}` },
         ],
       ],
     },
@@ -54,7 +54,7 @@ const ep = (
 
 describe('normalização', () => {
   it('escolhe a maior imagem', () => {
-    expect(pickLargestImage(raw('a', 's', null).panel.images)).toBe('big-a');
+    expect(pickLargestImage(raw('a', 's', null).panel.images)).toBe('https://img/big-a');
     expect(pickLargestImage(undefined)).toBeNull();
   });
   it('ignora itens sem série e lê o número do episódio', () => {
@@ -73,7 +73,7 @@ describe('groupBySeries', () => {
     const out = groupBySeries(eps);
     expect(out).toHaveLength(1);
     expect(out[0].episodeIds).toHaveLength(12);
-    expect(out[0].coverUrl).toBe('big-e11');
+    expect(out[0].coverUrl).toBe('https://img/big-e11');
   });
   it('ordena pela mais recente', () => {
     const out = groupBySeries([
@@ -134,16 +134,16 @@ describe('filtros', () => {
 });
 
 describe('capas de série', () => {
-  const img = (w: number) => ({ width: w, source: `w${w}` });
+  const img = (w: number) => ({ width: w, source: `https://img/w${w}` });
   it('prefere poster_wide e o menor tamanho >= 640', () => {
     const images = {
       poster_wide: [[img(320), img(1920), img(800), img(640)]],
       poster_tall: [[img(1000)]],
     };
-    expect(pickSeriesCover(images)).toBe('w640');
+    expect(pickSeriesCover(images)).toBe('https://img/w640');
   });
   it('cai para poster_tall e para o maior disponível', () => {
-    expect(pickSeriesCover({ poster_tall: [[img(200), img(400)]] })).toBe('w400');
+    expect(pickSeriesCover({ poster_tall: [[img(200), img(400)]] })).toBe('https://img/w400');
     expect(pickSeriesCover({})).toBeNull();
   });
   it('extrai mapa id -> capa ignorando itens sem imagem', () => {
@@ -154,7 +154,7 @@ describe('capas de série', () => {
         { images: {} },
       ],
     };
-    expect(extractSeriesCovers(body)).toEqual({ A: 'w800' });
+    expect(extractSeriesCovers(body)).toEqual({ A: 'https://img/w800' });
   });
 });
 
@@ -277,6 +277,11 @@ describe('histórico acumulado (mergeArchive)', () => {
   it('guarda o que saiu da janela e descarta o que foi apagado em outro lugar', () => {
     const out = mergeArchive(fresh, archive, true, 100).map((e) => e.episodeId);
     expect(out).toEqual(['n2', 'n1', 'velho1', 'velho2']);
+  });
+  it('resposta vazia não apaga o histórico guardado', () => {
+    expect(mergeArchive([], archive, false, 100)).toEqual(archive);
+    expect(mergeArchive([], archive, true, 100)).toEqual(archive);
+    expect(mergeArchive([], [], false, 100)).toEqual([]); // sem nada guardado, vazio é vazio
   });
   it('respeita o limite, mantendo os mais recentes', () => {
     expect(mergeArchive(fresh, archive, true, 3).map((e) => e.episodeId)).toEqual([

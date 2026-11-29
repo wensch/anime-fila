@@ -273,3 +273,31 @@ describe('fonte: lista da Crunchyroll', () => {
     expect((err as BgError).code).toBe('SESSION');
   });
 });
+
+describe('padrões da API vêm de um único lugar (endpoints.ts)', () => {
+  it('configuração só com o aparelho (sem endereços) usa os padrões', async () => {
+    const { f, calls } = fakeFetch({
+      history: [hist('A', 1, { playhead: 300 })],
+      nextOf: {},
+      watchlistStatus: 404,
+    });
+    const cfg = { accountId: null, deviceId: 'dev', next: {} } as unknown as BgConfig;
+    const r = await run(cfg, deps(f));
+    expect(r.items.map((i) => i.seriesId)).toEqual(['A']);
+    const paths = calls.map((c) => c.path);
+    expect(paths).toContain('/auth/v1/token');
+    expect(paths.some((p) => p.endsWith('/watchlist'))).toBe(true); // tenta a lista da Crunchyroll primeiro
+    expect(paths.some((p) => p.endsWith('/watch-history'))).toBe(true); // e cai no histórico
+  });
+
+  it('valores nulos enviados pelo Android não apagam os padrões', async () => {
+    const { f } = fakeFetch({ history: [], nextOf: {}, watchlistStatus: 404 });
+    const cfg = {
+      ...baseCfg(),
+      historyPath: null,
+      watchlistPath: undefined,
+    } as unknown as BgConfig;
+    const r = await run(cfg, deps(f));
+    expect(r.source).toBe('history');
+  });
+});

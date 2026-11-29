@@ -7,11 +7,16 @@
  * pronta para os widgets. Nada aqui depende do Angular.
  */
 import {
+  ApiConfig,
   AUTH_PATH,
+  DEFAULT_CONFIG,
+  MAX_RETRIES,
   NEXT_TTL_EMPTY_MS,
   NEXT_TTL_MS,
   QUEUE_CANDIDATES,
   QUEUE_CONCURRENCY,
+  fill,
+  isCrunchyrollUrl,
 } from './endpoints';
 import { continueWatching, isWatched, latestPerSeries, normalizeHistoryItem } from './history';
 import { Episode } from './models';
@@ -25,15 +30,11 @@ import {
 import { WidgetPushItem, toWidgetPayload } from './widget';
 import { normalizeWatchlist } from './watchlist';
 
-export interface BgConfig {
-  baseUrl: string;
-  basicAuth: string;
-  historyPath: string;
-  /** Lista "Continuar assistindo" da Crunchyroll; vazio = só o histórico. */
-  watchlistPath?: string;
-  seasonsPath: string;
-  episodesPath: string;
-  locale: string;
+/**
+ * Configuração enviada pelo app. Os endereços da API são opcionais: o que faltar vem de
+ * DEFAULT_CONFIG (endpoints.ts, o único lugar com os padrões da API).
+ */
+export interface BgConfig extends Partial<ApiConfig> {
   accountId: string | null;
   deviceId: string;
   /** Resultado da busca do próximo episódio de cada série, da execução anterior. */
@@ -73,10 +74,11 @@ const MAX_RESOLVE_PER_RUN = 12;
 /** Depois disso não começa novas buscas (o WebView tem um tempo limite). */
 const BUDGET_MS = 45_000;
 
-const fill = (tpl: string, vars: Record<string, string>) =>
-  tpl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(vars[k]));
-
-export async function run(cfg: BgConfig, deps?: Partial<BgDeps>): Promise<BgResult> {
+export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgResult> {
+  // Campos ausentes ou nulos (por exemplo, o Android ainda sem a configuração do app) usam o padrão.
+  const defined = Object.fromEntries(Object.entries(input).filter(([, v]) => v != null));
+  const cfg = { ...DEFAULT_CONFIG, ...defined } as ApiConfig & BgConfig;
+  if (!isCrunchyrollUrl(cfg.baseUrl)) cfg.baseUrl = DEFAULT_CONFIG.baseUrl;
   const d: BgDeps = {
     fetch: deps?.fetch ?? ((input, init) => fetch(input, init)),
     now: deps?.now ?? (() => Date.now()),
@@ -120,7 +122,7 @@ export async function run(cfg: BgConfig, deps?: Partial<BgDeps>): Promise<BgResu
       });
       if (res.ok) return res.json();
       if (res.status === 401) throw new BgError('SESSION', 'API 401');
-      if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+      if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
         await d.sleep(1000 * 2 ** attempt);
         continue;
       }
@@ -130,7 +132,7 @@ export async function run(cfg: BgConfig, deps?: Partial<BgDeps>): Promise<BgResu
   };
 
   // 2) A lista "Continuar assistindo" da própria Crunchyroll, quando ela responde no formato esperado.
-  if (cfg.watchlistPath) {
+  {
     try {
       const body = await get(fill(cfg.watchlistPath, { account: accountId }), {
         n: '100',

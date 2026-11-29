@@ -219,6 +219,25 @@ describe('correções da revisão', () => {
     expect(settings.session()).not.toBeNull();
   });
 
+  it('sair da conta durante a renovação do token não recria a sessão', async () => {
+    const { cr, settings } = setup();
+    settings.setSession({ accessToken: 'velho', expiresAt: 1, accountId: 'acc' });
+    let release: (v: unknown) => void = () => {};
+    request.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = cr.listHistory(10).catch((e) => e);
+    await Promise.resolve();
+    await cr.logout();
+    release(ok({ access_token: 'novo', expires_in: 300, account_id: 'acc' }));
+    const err = await pending;
+    expect(err).toBeInstanceOf(SessionExpiredError);
+    expect(settings.session()).toBeNull();
+  });
+
   it('configurações avançadas: grava só o que mudou e o resto acompanha os padrões', async () => {
     const { settings } = setup();
     const { DEFAULT_CONFIG } = await import('./endpoints');
@@ -355,5 +374,37 @@ describe('resolveNext (fila)', () => {
     const { cr } = setup();
     request.mockResolvedValue(ok({}, 404));
     await expect(cr.resolveNext(episode)).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('formato inesperado e privacidade', () => {
+  it('itens que o app não reconhece viram erro, não "histórico vazio"', async () => {
+    const { cr } = setup();
+    request.mockResolvedValue(ok({ data: [{ panel: { id: 'x', episode_metadata: {} } }] }));
+    const err = await cr.scanHistory(100).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toContain('formato');
+    expect((cr as any).diag.asText()).toContain('formato inesperado');
+  });
+
+  it('histórico realmente vazio continua sendo vazio (sem erro)', async () => {
+    const { cr } = setup();
+    request.mockResolvedValue(ok({ data: [] }));
+    expect((await cr.scanHistory(100)).episodes).toEqual([]);
+  });
+
+  it('o código da conta não aparece no aviso de erro nem no registro', async () => {
+    const { cr, settings } = setup();
+    settings.setSession({
+      accessToken: 'tok',
+      expiresAt: Date.now() + 3_600_000,
+      accountId: 'conta-12345',
+    });
+    request.mockResolvedValue(ok({}, 404));
+    const err = await cr.scanHistory(100).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).not.toContain('conta-12345');
+    expect((cr as any).diag.asText()).not.toContain('conta-12345');
+    expect((err as ApiError).message).toContain('{conta}');
   });
 });

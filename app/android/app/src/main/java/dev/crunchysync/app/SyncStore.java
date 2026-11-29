@@ -23,8 +23,8 @@ final class SyncStore {
     }
 
     /**
-     * A configuração enviada pelo app; se o app ainda não rodou depois de instalar, usa os padrões
-     * (a sessão da Crunchyroll vem do cookie do WebView, então os padrões bastam).
+     * A configuração enviada pelo app; se o app ainda não rodou depois de instalar, só o id do
+     * aparelho (a sessão vem do cookie do WebView e os endereços da API, dos padrões do bg-sync.js).
      */
     static String configOrDefault(Context ctx) {
         String c = config(ctx);
@@ -36,14 +36,9 @@ final class SyncStore {
                 dev = UUID.randomUUID().toString();
                 p.edit().putString("deviceId", dev).apply();
             }
+            // Só o que é do aparelho. Os endereços da API (e o cliente OAuth) vêm de endpoints.ts,
+            // dentro do bg-sync.js: um único lugar para corrigir se a Crunchyroll mudar algo.
             JSONObject o = new JSONObject();
-            o.put("baseUrl", "https://www.crunchyroll.com");
-            o.put("basicAuth", "bm9haWhkZXZtXzZpeWcwYThsMHE6");
-            o.put("historyPath", "/content/v2/{account}/watch-history");
-            o.put("watchlistPath", "/content/v2/discover/{account}/watchlist");
-            o.put("seasonsPath", "/content/v2/cms/series/{id}/seasons");
-            o.put("episodesPath", "/content/v2/cms/seasons/{id}/episodes");
-            o.put("locale", "pt-BR");
             o.put("accountId", JSONObject.NULL);
             o.put("deviceId", dev);
             return o.toString();

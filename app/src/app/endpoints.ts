@@ -70,3 +70,22 @@ export const NEXT_TTL_MS = 24 * 3_600_000;
 export const NEXT_TTL_EMPTY_MS = 6 * 3_600_000;
 /** Depois de uma falha, só tenta a mesma série de novo depois disso. */
 export const NEXT_RETRY_MS = 30 * 60_000;
+
+/** Só https e crunchyroll.com (ou subdomínio), sem usuário/senha: para onde o token pode ir. */
+export function isCrunchyrollUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return (
+      u.protocol === 'https:' &&
+      (u.hostname === 'crunchyroll.com' || u.hostname.endsWith('.crunchyroll.com')) &&
+      !u.username &&
+      !u.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Preenche {account}, {id}... de um caminho de API (valores codificados para a URL). */
+export const fill = (tpl: string, vars: Record<string, string>): string =>
+  tpl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(vars[k]));

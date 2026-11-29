@@ -5,6 +5,8 @@ import {
   AUTH_PATH,
   BIG_PAGE_SIZE,
   DELETE_CONCURRENCY,
+  fill,
+  isCrunchyrollUrl,
   MAX_CATALOG_IDS,
   MAX_RETRIES,
   PAGE_SIZE,
@@ -38,9 +40,6 @@ export class SessionExpiredError extends Error {}
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-const fill = (tpl: string, vars: Record<string, string>) =>
-  tpl.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(vars[k]));
-
 /** Resume um corpo de erro para o log sem vazar dados: só campos conhecidos, truncados. */
 function summarizeError(data: unknown): string {
   if (!data) return '';
@@ -63,6 +62,8 @@ export class CrunchyrollService {
   private readonly diag = inject(DiagnosticsService);
 
   private refreshing: Promise<Session> | null = null;
+  /** Sobe a cada logout: uma renovação de token que chega depois dele é descartada. */
+  private authEpoch = 0;
   /** A API aceita páginas maiores que 100? undefined = ainda não sabemos. */
   private bigPages: boolean | undefined;
   private readonly native = Capacitor.isNativePlatform();
@@ -110,6 +111,7 @@ export class CrunchyrollService {
 
   /** Sai da conta de verdade: apaga a sessão do app e os cookies do site no WebView. */
   async logout(): Promise<void> {
+    this.authEpoch++;
     this.settings.setSession(null);
     if (this.native) {
       try {
@@ -151,6 +153,8 @@ export class CrunchyrollService {
     // limitar a 100, volta às páginas de 100 e lembra disso.
     let pageSize = max > PAGE_SIZE && this.bigPages !== false ? BIG_PAGE_SIZE : PAGE_SIZE;
     let capped = false;
+    let rawTotal = 0;
+    let firstRaw: unknown = null;
     for (let page = 1; page <= maxPages; page++) {
       let body: any;
       try {
@@ -188,12 +192,18 @@ export class CrunchyrollService {
         if (!this.bigPages) pageSize = PAGE_SIZE;
       }
       const before = byId.size;
+      let recognized = 0;
       for (const raw of data) {
         const ep = normalizeHistoryItem(raw);
-        if (ep) byId.set(ep.episodeId, ep);
+        if (ep) {
+          byId.set(ep.episodeId, ep);
+          recognized++;
+        }
       }
+      rawTotal += data.length;
+      firstRaw ??= data[0] ?? null;
       this.diag.log(
-        `histórico p.${page} (tam. ${pageSize}): ${data.length} itens, ${byId.size - before} novos, total=${body?.total ?? '?'}`,
+        `histórico p.${page} (tam. ${pageSize}): ${data.length} itens (${recognized} reconhecidos), ${byId.size - before} novos, total=${body?.total ?? '?'}`,
       );
       if (data.length === 0 || data.length < pageSize) break;
       if (byId.size === before) break; // a API ignorou o número da página: evita laço
@@ -201,6 +211,15 @@ export class CrunchyrollService {
         capped = true;
         break;
       }
+    }
+    // Itens vieram, mas nenhum foi reconhecido: a Crunchyroll mudou o formato. Isso NÃO é "histórico
+    // vazio": avisa em vez de apagar o que o app guardou (e a conferência de remoção não mente).
+    if (rawTotal > 0 && byId.size === 0) {
+      this.diag.log(`histórico: formato inesperado do 1º item: ${shapeOf(firstRaw).slice(0, 400)}`);
+      throw new ApiError(
+        502,
+        'A Crunchyroll devolveu o histórico num formato que o app não reconhece. Veja o Diagnóstico.',
+      );
     }
     return { episodes: [...byId.values()].slice(0, max), capped };
   }
@@ -451,7 +470,11 @@ export class CrunchyrollService {
     path: string,
     opts: { headers?: Record<string, string>; params?: Record<string, string>; data?: string } = {},
   ) {
+    this.diag.hide(this.settings.session()?.accountId);
     const { baseUrl } = this.settings.config();
+    // O token vai junto: nunca para fora da Crunchyroll, nem se a configuração for editada.
+    if (!isCrunchyrollUrl(baseUrl))
+      throw new ApiError(0, 'Endereço da API inválido (só https://…crunchyroll.com).');
     const url = new URL(baseUrl + path);
     for (const [k, v] of Object.entries(opts.params ?? {})) url.searchParams.set(k, v);
     let status: number;
@@ -500,6 +523,7 @@ export class CrunchyrollService {
 
   /** Troca o cookie de sessão do site (etp_rt_cookie) por um access_token. */
   private async requestToken(): Promise<Session> {
+    const epoch = this.authEpoch;
     const form = new URLSearchParams({
       grant_type: 'etp_rt_cookie',
       scope: 'offline_access',
@@ -523,6 +547,8 @@ export class CrunchyrollService {
       expiresAt: Date.now() + (Number(d.expires_in) || 300) * 1000,
       accountId: d.account_id ?? this.settings.session()?.accountId ?? null,
     };
+    // Saiu da conta enquanto o token era renovado: não devolve a sessão que a pessoa acabou de encerrar.
+    if (epoch !== this.authEpoch) throw new SessionExpiredError('Sessão encerrada');
     this.settings.setSession(session);
     return session;
   }
@@ -584,7 +610,10 @@ export class CrunchyrollService {
         await sleep(wait);
         continue;
       }
-      throw new ApiError(res.status, `Crunchyroll respondeu ${res.status} em ${method} ${path}`);
+      throw new ApiError(
+        res.status,
+        `Crunchyroll respondeu ${res.status} em ${method} ${this.diag.mask(path)}`,
+      );
     }
   }
 }

@@ -33,7 +33,9 @@ public class AppUpdatePlugin extends Plugin {
     @PluginMethod
     public void install(PluginCall call) {
         final String url = call.getString("url");
-        if (url == null || !isAllowedUrl(url)) {
+        // O primeiro endereço precisa ser um arquivo das versões deste repositório; só os
+        // redirecionamentos podem ir para os hosts de download do GitHub.
+        if (url == null || !url.startsWith(RELEASE_PREFIX) || !isAllowedUrl(url)) {
             call.reject("URL inválida", "BAD_URL");
             return;
         }
@@ -69,6 +71,8 @@ public class AppUpdatePlugin extends Plugin {
     }
 
     /** Só HTTPS e só os servidores de releases do GitHub. */
+    private static final String RELEASE_PREFIX = "https://github.com/wensch/anime-fila/releases/download/";
+
     private static boolean isAllowedUrl(String s) {
         try {
             URL u = new URL(s);

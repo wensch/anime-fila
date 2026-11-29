@@ -86,9 +86,12 @@ final class BackgroundSync {
         SyncStore.setAttempt(ctx, now);
         try {
             JSONObject cfg = new JSONObject(cfgJson);
-            String base = cfg.optString("baseUrl", "");
-            String host = android.net.Uri.parse(base).getHost();
-            if (host == null || !(host.equals("crunchyroll.com") || host.endsWith(".crunchyroll.com"))) {
+            String base = cfg.optString("baseUrl", "https://www.crunchyroll.com");
+            // java.net.URI (não android.net.Uri): analisa o host do jeito estrito e deixa ver o userinfo.
+            java.net.URI uri = new java.net.URI(base);
+            String host = uri.getHost();
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || host == null
+                    || !(host.equals("crunchyroll.com") || host.endsWith(".crunchyroll.com"))) {
                 failNow("endereço da API inválido");
                 return;
             }

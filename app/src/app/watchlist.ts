@@ -19,6 +19,14 @@ const num = (v: unknown): number | null => {
 export function normalizeWatchlist(body: any): ContinueItem[] | null {
   const data = body?.data;
   if (!Array.isArray(data)) return null;
+  // Itens vieram, mas nenhum tem o episódio/série esperado: formato mudou. null aciona o plano B
+  // (histórico) em vez de mostrar uma fila vazia como se não houvesse nada para continuar.
+  if (
+    data.length > 0 &&
+    !data.some((r: any) => r?.panel?.id && r?.panel?.episode_metadata?.series_id)
+  ) {
+    return null;
+  }
   const seen = new Set<string>();
   const out: ContinueItem[] = [];
   for (const raw of data) {
