@@ -7,6 +7,7 @@ import { keyOf } from './cover-cache';
 import { DialogFocus } from './dialog-focus';
 import { ExternalLink, episodeUrl } from './external-link';
 import { HomeWidget } from './home-widget';
+import { PdfPrint, buildAnimeListHtml, pdfFileName } from './pdf';
 import { plural, relativeTime } from './text';
 import { ApiError, CrunchyrollService, SessionExpiredError } from './crunchyroll.service';
 import { DiagnosticsService } from './diagnostics.service';
@@ -254,6 +255,46 @@ export class App {
     return monthStart(month) < from ? from : null;
   });
   protected readonly monthLabel = monthLabel;
+  protected readonly exportingPdf = signal(false);
+
+  /**
+   * Exporta em PDF a lista que está na tela (mês e temporada escolhidos): no celular abre a impressão
+   * do Android ("Salvar como PDF"); no navegador abre uma janela e chama o diálogo de impressão.
+   */
+  protected async exportMonthPdf(): Promise<void> {
+    const items = this.monthShown();
+    if (items.length === 0 || this.exportingPdf()) return;
+    const month = this.activeMonth();
+    const season = this.seasonOpts().find((o) => o.key === this.activeSeason());
+    const title =
+      month === ALL_MONTHS
+        ? 'Animes assistidos'
+        : `Animes assistidos em ${monthLabel(month ?? '', true)}`;
+    const html = buildAnimeListHtml({
+      title: season ? `${title} · ${season.label}` : title,
+      subtitle: this.monthSummary(),
+      items: items.map((i) => ({ title: i.title, coverUrl: i.coverUrl })),
+      generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    });
+    const name = pdfFileName(season ? `${title} - ${season.label}` : title);
+    this.exportingPdf.set(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        await PdfPrint.print({ html, title: name });
+      } else {
+        const w = window.open('', '_blank');
+        if (!w) throw new Error('janela bloqueada');
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+        setTimeout(() => w.print(), 600);
+      }
+    } catch {
+      this.notice.set('Não consegui preparar o PDF.');
+    } finally {
+      this.exportingPdf.set(false);
+    }
+  }
   protected selectMonth(key: string): void {
     this.monthSel.set(key);
   }
