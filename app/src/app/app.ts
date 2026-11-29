@@ -129,6 +129,11 @@ export class App {
   protected readonly filters = computed(() =>
     this.tab() === 'series' ? this.seriesFilters() : this.episodeFilters(),
   );
+  /** Datas ao contrário (de depois de até): explica por que a lista fica vazia. */
+  protected readonly dateRangeInverted = computed(() => {
+    const f = this.filters();
+    return !!f.from && !!f.to && f.from > f.to;
+  });
   /** Título da série de onde veio a aba Episódios (mostra a faixa "← Todas as séries"). */
   protected readonly drillTitle = signal<string | null>(null);
   /** De onde veio Episódios (Séries ou Meses): é para onde o Voltar leva. */
@@ -865,6 +870,11 @@ export class App {
       );
     } catch (e) {
       this.handleError(e);
+      if (e instanceof SessionExpiredError && deletedAll.size > 0) {
+        this.notice.set(
+          `A sessão expirou no meio: ${plural(deletedAll.size, 'episódio removido', 'episódios removidos')}; o restante continua no histórico. Entre de novo e repita a remoção.`,
+        );
+      }
     } finally {
       // Reflete na tela o que saiu do histórico, mesmo se algo falhou no meio.
       stillListed.forEach((id) => goneAll.delete(id)); // a Crunchyroll ainda lista: continua visível

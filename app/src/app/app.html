@@ -752,6 +752,9 @@
         @if (visibleSeries().length === 0) {
           <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
             <p>{{ loaded() ? 'Nenhuma série encontrada.' : '' }}</p>
+            @if (loaded() && dateRangeInverted()) {
+              <p class="text-amber-300">A data inicial está depois da data final.</p>
+            }
             @if (loaded() && hasFilters()) {
               <button type="button" class="btn" (click)="clearFilters()">Limpar filtros</button>
             }
@@ -931,6 +934,9 @@
         @if (visibleEpisodes().length === 0) {
           <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
             <p>{{ loaded() ? 'Nenhum episódio encontrado.' : '' }}</p>
+            @if (loaded() && dateRangeInverted()) {
+              <p class="text-amber-300">A data inicial está depois da data final.</p>
+            }
             @if (loaded() && hasFilters()) {
               <button type="button" class="btn" (click)="clearFilters()">Limpar filtros</button>
             }
