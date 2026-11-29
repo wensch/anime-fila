@@ -154,6 +154,12 @@ export function seasonOrder(key: string): number {
   return m ? Number(m[2]) * 4 + SEASONS.indexOf((m[1] === 'autumn' ? 'fall' : m[1]) as never) : 0;
 }
 
+/** Todas as etiquetas de temporada válidas (sem repetir). */
+export function allSeasonTags(tags: unknown): string[] {
+  if (!Array.isArray(tags)) return [];
+  return [...new Set(tags.map(parseSeasonTag).filter((t): t is string => t !== null))];
+}
+
 /** Entre várias etiquetas, a temporada mais recente; null se nenhuma servir. */
 export function pickSeasonTag(tags: unknown): string | null {
   if (!Array.isArray(tags)) return null;
@@ -170,12 +176,39 @@ export function seasonLabel(key: string): string {
     : key;
 }
 
-/** Temporada da série: a informada pelo catálogo; senão, a do lançamento mais antigo que você viu. */
-export function seasonOfSeries(
-  s: Pick<MonthSeries, 'firstAired'>,
-  meta: SeriesMeta | undefined,
-): string | null {
-  return meta?.season ?? seasonKeyOfDate(s.firstAired);
+/**
+ * Temporadas em que cada série "está sendo acompanhada". Uma série pode estar em várias (um anime que
+ * estreou no verão e continua no outono aparece nas duas). Conta a temporada em que saiu cada episódio
+ * que você viu e, para episódios antigos vistos agora, a temporada em que você os viu quando o catálogo
+ * diz que a série passa nela. Sem data de lançamento, vale a temporada do catálogo. Uma maratona de
+ * série antiga não entra na temporada atual.
+ */
+export function seasonsBySeries(
+  episodes: Episode[],
+  meta: Record<string, SeriesMeta | undefined>,
+): Map<string, Set<string>> {
+  const aired = new Map<string, Set<string>>();
+  const watched = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, id: string, key: string | null) => {
+    if (key === null) return;
+    let set = m.get(id);
+    if (!set) m.set(id, (set = new Set()));
+    set.add(key);
+  };
+  for (const e of episodes) {
+    add(aired, e.seriesId, seasonKeyOfDate(e.airedAt));
+    add(watched, e.seriesId, seasonKeyOfDate(e.watchedAt));
+  }
+  const out = new Map<string, Set<string>>();
+  for (const id of new Set(episodes.map((e) => e.seriesId))) {
+    const m = meta[id];
+    const tags = new Set(m?.tags ?? (m?.season ? [m.season] : []));
+    const set = new Set(aired.get(id) ?? []);
+    for (const w of watched.get(id) ?? []) if (tags.has(w)) set.add(w);
+    if (set.size === 0 && m?.season) set.add(m.season); // sem data de lançamento: vale o catálogo
+    out.set(id, set);
+  }
+  return out;
 }
 
 export interface SeasonOption {
@@ -188,12 +221,12 @@ export interface SeasonOption {
  * Temporadas presentes na lista, a mais recente primeiro, e "Sem temporada" no fim quando há séries
  * sem essa informação. Vazio se nenhuma série tem temporada (então o filtro nem aparece).
  */
-export function seasonOptions(items: { season: string | null }[]): SeasonOption[] {
+export function seasonOptions(items: { seasons: ReadonlySet<string> }[]): SeasonOption[] {
   const counts = new Map<string, number>();
   let none = 0;
   for (const i of items) {
-    if (i.season === null) none++;
-    else counts.set(i.season, (counts.get(i.season) ?? 0) + 1);
+    if (i.seasons.size === 0) none++;
+    for (const key of i.seasons) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   if (counts.size === 0) return [];
   const out = [...counts.entries()]

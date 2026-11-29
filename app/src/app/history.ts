@@ -1,5 +1,5 @@
 import { Episode, Series, SeriesMeta } from './models';
-import { pickSeasonTag } from './months';
+import { allSeasonTags, pickSeasonTag } from './months';
 import type { NextState } from './queue';
 
 /** Endereço de imagem aceito: só https (nada de http, file: ou javascript:). */
@@ -225,6 +225,7 @@ export function extractSeriesMeta(body: any): Record<string, SeriesMeta> {
     const genres: unknown[] = Array.isArray(m.tenant_categories) ? m.tenant_categories : [];
     out[item.id] = {
       season: pickSeasonTag(m.season_tags),
+      tags: allSeasonTags(m.season_tags),
       genres: genres.filter((g): g is string => typeof g === 'string'),
     };
   }

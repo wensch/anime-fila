@@ -41,5 +41,7 @@ export interface DeleteOutcome {
 export interface SeriesMeta {
   /** Temporada de anime em que a série passa ("winter-2026"), se o catálogo informar. */
   season: string | null;
+  /** Todas as temporadas em que o catálogo diz que a série passa (séries longas têm várias). */
+  tags?: string[];
   genres: string[];
 }

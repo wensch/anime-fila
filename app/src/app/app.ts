@@ -50,7 +50,7 @@ import {
   monthStart,
   monthsOf,
   seasonLabel,
-  seasonOfSeries,
+  seasonsBySeries,
   seasonOptions,
   seasonStart,
   seriesWatchedIn,
@@ -233,10 +233,11 @@ export class App {
   private readonly allAnimes = computed(() => {
     const meta = this.seriesMeta();
     const covers = this.covers();
+    const seasons = seasonsBySeries(this.episodes(), meta);
     return seriesWatchedIn(this.episodes(), ALL_MONTHS).map((s) => ({
       ...s,
       coverUrl: covers[s.seriesId] ?? s.coverUrl,
-      season: seasonOfSeries(s, meta[s.seriesId]),
+      seasons: seasons.get(s.seriesId) ?? new Set<string>(),
     }));
   });
   protected readonly seasonOpts = computed(() => seasonOptions(this.allAnimes()));
@@ -246,22 +247,26 @@ export class App {
     return sel && list.some((o) => o.key === sel) ? sel : (list[0]?.key ?? null);
   });
   /** A lista na tela: os animes da temporada escolhida ou os vistos no mês escolhido. */
-  protected readonly animeShown = computed<(MonthSeries & { season: string | null })[]>(() => {
-    if (this.animeMode() === 'season') {
-      const sel = this.activeSeason();
-      if (sel === null) return [];
-      return this.allAnimes().filter((i) => (sel === '?' ? i.season === null : i.season === sel));
-    }
-    const month = this.activeMonth();
-    if (!month) return [];
-    const meta = this.seriesMeta();
-    const covers = this.covers();
-    return seriesWatchedIn(this.episodes(), month).map((s) => ({
-      ...s,
-      coverUrl: covers[s.seriesId] ?? s.coverUrl,
-      season: seasonOfSeries(s, meta[s.seriesId]),
-    }));
-  });
+  protected readonly animeShown = computed<(MonthSeries & { seasons: ReadonlySet<string> })[]>(
+    () => {
+      if (this.animeMode() === 'season') {
+        const sel = this.activeSeason();
+        if (sel === null) return [];
+        return this.allAnimes().filter((i) =>
+          sel === '?' ? i.seasons.size === 0 : i.seasons.has(sel),
+        );
+      }
+      const month = this.activeMonth();
+      if (!month) return [];
+      const covers = this.covers();
+      const seasons = seasonsBySeries(this.episodes(), this.seriesMeta());
+      return seriesWatchedIn(this.episodes(), month).map((s) => ({
+        ...s,
+        coverUrl: covers[s.seriesId] ?? s.coverUrl,
+        seasons: seasons.get(s.seriesId) ?? new Set<string>(),
+      }));
+    },
+  );
   /** Nome do que está sendo mostrado: "Outono 2026" ou "novembro de 2026". */
   private readonly animeScope = computed(() => {
     if (this.animeMode() === 'season') {
@@ -663,7 +668,7 @@ export class App {
     // Uma só consulta ao catálogo traz capa, temporada e gêneros das séries que faltam.
     const missing = this.allSeries()
       .map((s) => s.seriesId)
-      .filter((id) => !known[id] || !meta[id]);
+      .filter((id) => !known[id] || !meta[id] || meta[id].tags === undefined);
     if (missing.length > 0) {
       try {
         const found = await this.cr.getSeriesInfo(missing);
@@ -682,10 +687,35 @@ export class App {
         this.handleError(e);
       }
     }
+    this.logDataSummary();
     // Guarda as capas no aparelho: na próxima vez abrem na hora e sem baixar de novo.
     const urls: Record<string, string> = {};
     for (const s of this.allSeries()) if (s.coverUrl) urls[s.seriesId] = s.coverUrl;
     void this.coverCache.sync(urls);
+  }
+
+  /** Registra no Diagnóstico o que a Crunchyroll entregou (só números), para achar o que falta. */
+  private logDataSummary(): void {
+    const eps = this.episodes();
+    if (eps.length === 0) return;
+    const times = eps.map((e) => Date.parse(e.watchedAt ?? '')).filter((t) => !Number.isNaN(t));
+    const day = (t: number) => new Date(t).toLocaleDateString('pt-BR');
+    const series = new Set(eps.map((e) => e.seriesId));
+    const meta = this.seriesMeta();
+    const withMeta = [...series].filter((id) => meta[id]).length;
+    const withSeason = [...series].filter((id) => meta[id]?.season).length;
+    const withAired = eps.filter((e) => e.airedAt).length;
+    const seasons = this.seasonOpts()
+      .slice(0, 4)
+      .map((o) => `${o.label} ${o.animes}`)
+      .join(', ');
+    this.diag.log(
+      `dados: ${eps.length} episódios de ${series.size} séries` +
+        (times.length
+          ? ` (de ${day(Math.min(...times))} a ${day(Math.max(...times))}; a Crunchyroll só entrega os mais recentes${this.mayHaveMore() ? ': pode haver mais antigos' : ''})`
+          : '') +
+        `; com data de lançamento: ${withAired}; catálogo: ${withMeta} séries, ${withSeason} com temporada; animes por temporada: ${seasons || 'nenhuma'}`,
+    );
   }
 
   /** Abre o episódio no aplicativo da Crunchyroll (no navegador, se o app não estiver instalado). */

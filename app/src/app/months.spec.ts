@@ -10,7 +10,7 @@ import {
   pickSeasonTag,
   seasonKeyOfDate,
   seasonLabel,
-  seasonOfSeries,
+  seasonsBySeries,
   seasonOptions,
   seasonStart,
   seriesWatchedIn,
@@ -107,12 +107,33 @@ describe('temporadas', () => {
     expect(pickSeasonTag(undefined)).toBeNull();
   });
 
-  it('o catálogo manda; sem ele, vale o lançamento mais antigo que você viu', () => {
-    const s = { firstAired: at(2026, 1, 20) };
-    expect(seasonOfSeries(s, { season: 'fall-2025', genres: [] })).toBe('fall-2025');
-    expect(seasonOfSeries(s, { season: null, genres: [] })).toBe('winter-2026');
-    expect(seasonOfSeries(s, undefined)).toBe('winter-2026');
-    expect(seasonOfSeries({ firstAired: null }, undefined)).toBeNull();
+  it('anime que estreou no verão e continua no outono aparece nas duas temporadas', () => {
+    const eps = [
+      ep('a1', 'A', at(2026, 8, 5), { airedAt: at(2026, 8, 1) }),
+      ep('a2', 'A', at(2026, 10, 12), { airedAt: at(2026, 10, 8) }),
+      ep('b1', 'B', at(2026, 10, 9), { airedAt: at(2026, 10, 7) }),
+    ];
+    const m = seasonsBySeries(eps, {});
+    expect([...m.get('A')!].sort()).toEqual(['fall-2026', 'summer-2026']);
+    expect([...m.get('B')!]).toEqual(['fall-2026']);
+  });
+
+  it('maratona de série antiga não entra na temporada em que foi vista', () => {
+    const eps = [ep('o1', 'O', at(2026, 11, 3), { airedAt: at(2019, 4, 6) })];
+    expect([...seasonsBySeries(eps, {}).get('O')!]).toEqual(['spring-2019']);
+  });
+
+  it('episódio atrasado visto agora conta se o catálogo diz que a série passa na temporada', () => {
+    const eps = [ep('c1', 'C', at(2026, 11, 3), { airedAt: at(2026, 8, 20) })];
+    const meta = { C: { season: 'fall-2026', tags: ['summer-2026', 'fall-2026'], genres: [] } };
+    expect([...seasonsBySeries(eps, meta).get('C')!].sort()).toEqual(['fall-2026', 'summer-2026']);
+  });
+
+  it('sem data de lançamento vale o catálogo; sem nada fica sem temporada', () => {
+    const eps = [ep('d1', 'D', at(2026, 11, 3)), ep('e1', 'E', at(2026, 11, 3))];
+    const m = seasonsBySeries(eps, { D: { season: 'winter-2026', genres: [] } });
+    expect([...m.get('D')!]).toEqual(['winter-2026']);
+    expect(m.get('E')!.size).toBe(0);
   });
 
   it('início de cada temporada', () => {
@@ -126,17 +147,19 @@ describe('temporadas', () => {
 
   it('opções do filtro: mais recente primeiro, contagem, "Sem temporada" no fim', () => {
     const out = seasonOptions([
-      { season: 'winter-2026' },
-      { season: 'fall-2025' },
-      { season: 'winter-2026' },
-      { season: null },
+      { seasons: new Set(['winter-2026']) },
+      { seasons: new Set(['fall-2025', 'winter-2026']) },
+      { seasons: new Set(['winter-2026']) },
+      { seasons: new Set<string>() },
     ]);
     expect(out).toEqual([
-      { key: 'winter-2026', label: 'Inverno 2026', animes: 2 },
+      { key: 'winter-2026', label: 'Inverno 2026', animes: 3 },
       { key: 'fall-2025', label: 'Outono 2025', animes: 1 },
       { key: NO_SEASON, label: 'Sem temporada', animes: 1 },
     ]);
-    expect(seasonOptions([{ season: null }, { season: null }])).toEqual([]); // nada a filtrar
+    expect(seasonOptions([{ seasons: new Set<string>() }, { seasons: new Set<string>() }])).toEqual(
+      [],
+    ); // nada a filtrar
     expect(seasonOptions([])).toEqual([]);
   });
 });
@@ -158,9 +181,9 @@ describe('metadados do catálogo', () => {
       ],
     });
     expect(out).toEqual({
-      A: { season: 'winter-2026', genres: ['Ação', 'Fantasia'] },
-      B: { season: null, genres: [] },
-      C: { season: null, genres: [] },
+      A: { season: 'winter-2026', tags: ['winter-2026'], genres: ['Ação', 'Fantasia'] },
+      B: { season: null, tags: [], genres: [] },
+      C: { season: null, tags: [], genres: [] },
     });
     expect(extractSeriesMeta(null)).toEqual({});
   });
