@@ -124,7 +124,8 @@ export async function run(cfg: BgConfig, deps?: Partial<BgDeps>): Promise<BgResu
         await d.sleep(1000 * 2 ** attempt);
         continue;
       }
-      throw new BgError('HTTP', `${res.status} em ${path}`);
+      // Só o tipo da chamada: o caminho completo traz o código da conta, e esta mensagem pode aparecer no widget.
+      throw new BgError('HTTP', `${res.status} em ${path.split('/').pop()}`);
     }
   };
 

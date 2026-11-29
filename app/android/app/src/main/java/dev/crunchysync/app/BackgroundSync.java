@@ -16,6 +16,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -38,8 +39,13 @@ final class BackgroundSync {
 
     private WebView web;
     private String cfgJson;
-    private boolean done = false;
-    private boolean started = false;
+    /**
+     * Código desta execução: só o nosso script o conhece. A ponte JavaScript fica visível para
+     * qualquer script da página (inclusive de terceiros), então só aceita chamadas com este código.
+     */
+    private final String nonce = UUID.randomUUID().toString();
+    private volatile boolean done = false;
+    private volatile boolean started = false;
     private boolean showedBusy = false;
     private boolean attempted = false;
 
@@ -142,8 +148,9 @@ final class BackgroundSync {
             // Dá folga para o tempo limite: o JS para de iniciar buscas antes dele.
             cfg.put("budgetMs", Math.max(8_000L, Math.min(45_000L, timeoutMs - 25_000L)));
             String js = readAsset("bg-sync.js")
-                    + "\n;CSBG.run(" + cfg + ").then(function(r){CSNative.done(JSON.stringify(r));},"
-                    + "function(e){CSNative.fail(String(e&&e.message?e.message:e));});";
+                    + "\n;CSBG.run(" + cfg + ").then(function(r){CSNative.done(" + JSONObject.quote(nonce)
+                    + ",JSON.stringify(r));},function(e){CSNative.fail(" + JSONObject.quote(nonce)
+                    + ",String(e&&e.message?e.message:e));});";
             web.evaluateJavascript(js, null);
         } catch (Exception e) {
             failNow("script: " + shorten(e.getMessage()));
@@ -228,12 +235,14 @@ final class BackgroundSync {
     /** Ponte chamada pelo JavaScript injetado (em outra thread). */
     public final class Bridge {
         @JavascriptInterface
-        public void done(final String json) {
+        public void done(final String code, final String json) {
+            if (!nonce.equals(code) || !started || done) return; // chamada que não é do nosso script
             new Thread(() -> applyResult(json), "bg-sync-apply").start();
         }
 
         @JavascriptInterface
-        public void fail(final String message) {
+        public void fail(final String code, final String message) {
+            if (!nonce.equals(code) || !started || done) return;
             applyFailure(message);
         }
     }

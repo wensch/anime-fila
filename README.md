@@ -48,9 +48,10 @@ Se falhar: toque em **Diagnóstico** no app. Ele lista cada chamada (método, ca
 ```bash
 cd app
 npm ci --legacy-peer-deps
-npm test                 # agrupamento, filtros, datas e cliente da API (vitest)
+npm test                 # agrupamento, filtros, datas, fila, meses/temporadas, segundo plano e cliente da API (vitest)
 npm run format:check     # Prettier (também roda no CI)
 npx ng build && npx cap sync android
+npm run build:bg         # empacota src/app/bg-sync.ts em android/.../assets/bg-sync.js (atualização dos widgets em segundo plano; o CI também roda)
 ```
 
 No navegador (`npm start`) o login não funciona (só existe no APK); a lógica de listas e filtros é coberta por `npm test`. Angular 21 (o 22 exige Node ≥ 22.22.3), Tailwind 4, Capacitor 8.

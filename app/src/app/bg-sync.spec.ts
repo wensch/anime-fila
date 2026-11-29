@@ -187,6 +187,34 @@ describe('atualização em segundo plano (bg-sync)', () => {
   });
 });
 
+describe('mensagens de erro do segundo plano', () => {
+  it('não vazam o código da conta (podem aparecer no widget)', async () => {
+    const { f } = fakeFetch({ history: [], nextOf: {}, watchlistStatus: 500 });
+    const cfg: BgConfig = {
+      ...baseCfg(),
+      accountId: 'conta-secreta-123',
+      historyPath: '/content/v2/{account}/watch-history',
+    };
+    // histórico com erro 500 em todas as tentativas
+    const failing = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/auth/v1/token') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ access_token: 't', account_id: 'conta-secreta-123' }),
+        } as Response;
+      }
+      return { ok: false, status: 500, json: async () => ({}) } as Response;
+    }) as typeof fetch;
+    const err = await run(cfg, deps(failing)).catch((e) => e);
+    expect(err).toBeInstanceOf(BgError);
+    expect(String((err as Error).message)).toContain('500');
+    expect(String((err as Error).message)).not.toContain('conta-secreta-123');
+    void f;
+  });
+});
+
 describe('fonte: lista da Crunchyroll', () => {
   const withList = (): BgConfig => ({
     ...baseCfg(),
