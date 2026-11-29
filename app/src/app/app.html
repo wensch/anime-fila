@@ -229,14 +229,14 @@
       <nav class="grid grid-cols-3 gap-2" aria-label="Visualização">
         <button
           type="button"
-          class="tab"
+          class="tab min-w-0 gap-1.5 px-2"
           [class.tab-on]="tab() === 'series'"
           [attr.aria-current]="tab() === 'series' ? 'page' : null"
           (click)="setTab('series')"
         >
           <svg
             viewBox="0 0 24 24"
-            class="h-5 w-5 shrink-0"
+            class="h-5 w-5 shrink-0 max-[380px]:hidden"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
@@ -249,18 +249,21 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
             <rect x="14" y="14" width="7" height="7" rx="1.5" />
           </svg>
-          Séries<span class="text-xs opacity-80">{{ allSeries().length }}</span>
+          <span class="flex flex-col items-start leading-tight">
+            Séries
+            <span class="text-[11px] opacity-80">{{ allSeries().length }}</span>
+          </span>
         </button>
         <button
           type="button"
-          class="tab"
+          class="tab min-w-0 gap-1.5 px-2"
           [class.tab-on]="tab() === 'episodes'"
           [attr.aria-current]="tab() === 'episodes' ? 'page' : null"
           (click)="setTab('episodes')"
         >
           <svg
             viewBox="0 0 24 24"
-            class="h-5 w-5 shrink-0"
+            class="h-5 w-5 shrink-0 max-[380px]:hidden"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
@@ -270,18 +273,21 @@
           >
             <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
           </svg>
-          Episódios<span class="text-xs opacity-80">{{ episodes().length }}</span>
+          <span class="flex flex-col items-start leading-tight">
+            Episódios
+            <span class="text-[11px] opacity-80">{{ episodes().length }}</span>
+          </span>
         </button>
         <button
           type="button"
-          class="tab"
+          class="tab min-w-0 gap-1.5 px-2"
           [class.tab-on]="tab() === 'animes'"
           [attr.aria-current]="tab() === 'animes' ? 'page' : null"
           (click)="setTab('animes')"
         >
           <svg
             viewBox="0 0 24 24"
-            class="h-5 w-5 shrink-0"
+            class="h-5 w-5 shrink-0 max-[380px]:hidden"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
