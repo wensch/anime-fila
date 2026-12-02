@@ -1,0 +1,89 @@
+@if (h.visibleEpisodes().length === 0) {
+  <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
+    <p>{{ data.loaded() ? 'Nenhum episódio encontrado.' : '' }}</p>
+    @if (data.loaded() && h.dateRangeInverted()) {
+      <p class="text-amber-300">A data inicial está depois da data final.</p>
+    }
+    @if (data.loaded() && h.hasFilters()) {
+      <button type="button" class="btn" (click)="h.clearFilters()">Limpar filtros</button>
+    }
+  </div>
+} @else {
+  <div class="flex min-h-12 items-center justify-between gap-2 text-sm text-zinc-400">
+    <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span>{{ plural(h.visibleEpisodes().length, 'episódio', 'episódios') }}</span>
+    </span>
+    <span class="flex gap-1">
+      <button type="button" class="link" (click)="h.selectAllVisible()">Selecionar todos</button>
+      @if (h.selected().size) {
+        <button type="button" class="link -mr-2" (click)="h.clearSelection()">
+          Limpar seleção
+        </button>
+      }
+    </span>
+  </div>
+  <ul class="space-y-2">
+    @for (e of h.shownEpisodes(); track e.episodeId) {
+      <li>
+        <label
+          class="flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-2"
+          [class.border-orange-600]="h.selected().has(e.episodeId)"
+        >
+          <input
+            type="checkbox"
+            class="h-6 w-6 shrink-0 accent-orange-600"
+            [checked]="h.selected().has(e.episodeId)"
+            (change)="h.toggle(e.episodeId)"
+          />
+          <div class="h-12 w-20 shrink-0 overflow-hidden rounded bg-zinc-800">
+            @if (e.coverUrl) {
+              <img [src]="e.coverUrl" alt="" loading="lazy" class="h-full w-full object-cover" />
+            }
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium">{{ e.seriesTitle }}</p>
+            <p class="truncate text-xs text-zinc-400">
+              @if (e.episodeNumber !== null) {
+                Ep. {{ e.episodeNumber }} ·
+              }
+              {{ e.episodeTitle }}
+            </p>
+            @if (e.watchedAt) {
+              <p class="text-xs text-zinc-400">
+                {{ e.watchedAt | date: 'dd/MM/yyyy HH:mm' }}
+              </p>
+            }
+          </div>
+          <button
+            type="button"
+            class="icon-btn shrink-0"
+            [attr.aria-label]="
+              'Abrir ' +
+              e.seriesTitle +
+              (e.episodeNumber !== null ? ' episódio ' + e.episodeNumber : '') +
+              ' na Crunchyroll'
+            "
+            title="Abrir na Crunchyroll"
+            (click)="$event.preventDefault(); openEpisode(e.episodeId)"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="h-6 w-6 text-orange-500"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"
+              />
+            </svg>
+          </button>
+        </label>
+      </li>
+    }
+  </ul>
+  @if (h.visibleEpisodes().length > h.shownEpisodes().length) {
+    <button type="button" class="btn mt-3 w-full" (click)="h.limit.set(h.limit() + 100)">
+      Mostrar mais
+    </button>
+  }
+}

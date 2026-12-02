@@ -1,0 +1,145 @@
+@if (data.loading()) {
+  <p class="mb-2 text-center text-xs text-zinc-400">Atualizando… (remoção liberada em instantes)</p>
+}
+
+@if (h.filtersOpen()) {
+  <section
+    class="mb-3 mt-1 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
+    aria-label="Filtros"
+  >
+    <div class="grid grid-cols-2 gap-3 text-sm text-zinc-300">
+      <label
+        >{{ h.mode() === 'series' ? 'Última vez, a partir de' : 'Assistido a partir de'
+        }}<input
+          type="date"
+          class="field"
+          [value]="h.filters().from"
+          (input)="h.setFilter({ from: $any($event.target).value })"
+      /></label>
+      <label
+        >{{ h.mode() === 'series' ? 'Última vez, até' : 'Assistido até'
+        }}<input
+          type="date"
+          class="field"
+          [value]="h.filters().to"
+          (input)="h.setFilter({ to: $any($event.target).value })"
+      /></label>
+      @if (h.mode() === 'episodes') {
+        <label
+          >Episódio a partir de<input
+            type="number"
+            min="0"
+            inputmode="numeric"
+            class="field"
+            [value]="h.filters().epMin ?? ''"
+            (input)="h.setNumber('epMin', $any($event.target).value)"
+        /></label>
+        <label
+          >Episódio até<input
+            type="number"
+            min="0"
+            inputmode="numeric"
+            class="field"
+            [value]="h.filters().epMax ?? ''"
+            (input)="h.setNumber('epMax', $any($event.target).value)"
+        /></label>
+      } @else {
+        <label class="col-span-2"
+          >Ordenar por
+          <select class="field" [value]="h.sort()" (change)="h.sort.set($any($event.target).value)">
+            <option value="recent">Assistido recentemente</option>
+            <option value="oldest">Assistido há mais tempo</option>
+            <option value="title">Título (A–Z)</option>
+            <option value="count">Mais episódios</option>
+          </select>
+        </label>
+      }
+    </div>
+    <label class="block text-sm text-zinc-300"
+      >Sem assistir há mais de
+      <select class="field" (change)="h.setStale($any($event.target).value)">
+        <option value="" [selected]="h.filters().olderThanMonths === null">Qualquer tempo</option>
+        @for (m of staleOptions; track m) {
+          <option [value]="m" [selected]="h.filters().olderThanMonths === m">
+            {{ m === 1 ? '1 mês' : m + ' meses' }}
+          </option>
+        }
+      </select>
+    </label>
+    <label class="block text-sm text-zinc-300"
+      >Carregar até (episódios do histórico)
+      <select class="field" (change)="h.setMaxEpisodes($any($event.target).value)">
+        @for (n of limits; track n) {
+          <option [value]="n" [selected]="n === settings.maxEpisodes()">
+            {{ limitLabel(n) }}
+          </option>
+        }
+      </select>
+    </label>
+    @if (data.coverageFrom(); as from) {
+      <p class="text-sm text-zinc-400">
+        O app enxerga {{ plural(data.episodes().length, 'episódio', 'episódios') }}, desde
+        {{ from | date: 'dd/MM/yyyy' }}.
+        @if (data.mayHaveMore()) {
+          A Crunchyroll só entrega os mais recentes; o app guarda no aparelho o que já viu, então o
+          alcance cresce com o tempo.
+        }
+      </p>
+    }
+    @if (h.coverageGapAt(); as gap) {
+      <p
+        role="status"
+        class="rounded-lg border border-amber-900 bg-amber-950 px-3 py-2 text-sm text-amber-200"
+      >
+        Atenção: o app só enxerga o histórico a partir de {{ gap | date: 'dd/MM/yyyy' }}. Séries que
+        você parou de assistir antes disso não aparecem neste filtro.
+      </p>
+    }
+    <div class="flex items-center justify-between gap-2">
+      @if (h.hasFilters()) {
+        <button type="button" class="link -ml-2" (click)="h.clearFilters()">Limpar filtros</button>
+      } @else {
+        <span></span>
+      }
+      <button type="button" class="btn-primary" (click)="h.filtersOpen.set(false)">
+        Concluído
+      </button>
+    </div>
+  </section>
+}
+
+@if (h.mode() === 'series') {
+  <app-series-grid />
+} @else {
+  <app-episode-list />
+}
+
+@if (!removal.pending() && !removal.scanning()) {
+  @if (h.mode() === 'episodes' && h.selected().size > 0) {
+    <div
+      class="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-900/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      <button
+        type="button"
+        class="btn-danger mx-auto flex w-full max-w-md"
+        [disabled]="data.loading()"
+        (click)="removal.removeSelectedEpisodes()"
+      >
+        Remover {{ h.selected().size }} episódio(s) selecionado(s)
+      </button>
+    </div>
+  } @else if (h.mode() === 'series' && h.selectedSeries().size > 0) {
+    <div
+      class="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-900/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      <button
+        type="button"
+        class="btn-danger mx-auto flex w-full max-w-md"
+        [disabled]="data.loading()"
+        (click)="removal.removeSelectedSeries()"
+      >
+        Remover {{ h.selectedSeries().size }} série(s) selecionada(s)
+      </button>
+    </div>
+  }
+}

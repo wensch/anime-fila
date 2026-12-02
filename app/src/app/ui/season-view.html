@@ -1,0 +1,155 @@
+@if (a.months().length === 0) {
+  <p class="py-10 text-center text-zinc-400">
+    {{ data.loaded() ? 'Ainda não há nada assistido no histórico.' : '' }}
+  </p>
+} @else {
+  <div role="radiogroup" aria-label="Agrupar por" class="mt-2 grid grid-cols-2 gap-2">
+    <button
+      type="button"
+      role="radio"
+      class="tab"
+      [class.tab-on]="a.mode() === 'season'"
+      [attr.aria-checked]="a.mode() === 'season'"
+      (click)="a.setMode('season')"
+    >
+      Por temporada
+    </button>
+    <button
+      type="button"
+      role="radio"
+      class="tab"
+      [class.tab-on]="a.mode() === 'month'"
+      [attr.aria-checked]="a.mode() === 'month'"
+      (click)="a.setMode('month')"
+    >
+      Por mês
+    </button>
+  </div>
+
+  @if (a.mode() === 'season') {
+    <div
+      role="radiogroup"
+      aria-label="Temporada"
+      class="-mx-4 mt-2 flex snap-x gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
+    >
+      @for (o of a.seasonOpts(); track o.key) {
+        <button
+          type="button"
+          role="radio"
+          class="tab shrink-0 snap-start px-4"
+          [class.tab-on]="a.activeSeason() === o.key"
+          [attr.aria-checked]="a.activeSeason() === o.key"
+          (click)="a.selectSeason(o.key)"
+        >
+          {{ o.label }}
+          <span class="text-xs opacity-80">{{ o.animes }}</span>
+        </button>
+      }
+    </div>
+    @if (a.seasonOpts().length === 0) {
+      <p class="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-300">
+        Ainda não deu para descobrir a temporada dos seus animes. Atualize a lista e tente de novo.
+      </p>
+    }
+  } @else {
+    <div
+      role="radiogroup"
+      aria-label="Mês"
+      class="-mx-4 mt-2 flex snap-x gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
+    >
+      <button
+        type="button"
+        role="radio"
+        class="tab shrink-0 snap-start px-4"
+        [class.tab-on]="a.activeMonth() === 'all'"
+        [attr.aria-checked]="a.activeMonth() === 'all'"
+        (click)="a.selectMonth('all')"
+      >
+        Tudo
+      </button>
+      @for (m of a.months(); track m.key) {
+        <button
+          type="button"
+          role="radio"
+          class="tab shrink-0 snap-start px-4"
+          [class.tab-on]="a.activeMonth() === m.key"
+          [attr.aria-checked]="a.activeMonth() === m.key"
+          (click)="a.selectMonth(m.key)"
+        >
+          {{ monthLabel(m.key) }}
+          <span class="text-xs opacity-80">{{ m.animes }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  <div class="mt-2 flex items-center justify-between gap-2">
+    <p class="min-w-0 text-sm text-zinc-400" role="status">{{ a.summary() }}</p>
+    <button
+      type="button"
+      class="btn shrink-0 gap-2"
+      [disabled]="a.shown().length === 0 || a.exportingPdf()"
+      (click)="a.exportPdf()"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        class="h-5 w-5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
+        <path d="M14 3v5h5M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" />
+      </svg>
+      {{ a.exportingPdf() ? 'Preparando…' : 'PDF' }}
+    </button>
+  </div>
+  @if (a.gap(); as gap) {
+    <p
+      class="mt-2 rounded-lg border border-amber-900 bg-amber-950 px-3 py-2 text-sm text-amber-200"
+    >
+      O app só enxerga o histórico a partir de {{ gap | date: 'dd/MM/yyyy' }}: animes que você parou
+      de ver antes disso podem faltar aqui.
+    </p>
+  }
+
+  @if (a.shown().length === 0) {
+    <p class="py-10 text-center text-zinc-400">Nenhum anime aqui.</p>
+  } @else {
+    <ul class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+      @for (s of a.shown(); track s.seriesId) {
+        <li>
+          <button
+            type="button"
+            class="block w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-left"
+            [attr.aria-label]="s.title + '. Ver episódios'"
+            (click)="nav.showSeriesEpisodes(s.seriesId, s.title)"
+          >
+            <div class="relative aspect-video bg-zinc-800">
+              @if (data.coverSrc(s); as src) {
+                <img
+                  [src]="src"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="h-full w-full object-cover"
+                />
+              } @else {
+                <div
+                  class="flex h-full w-full items-center justify-center text-3xl font-bold text-zinc-600"
+                  aria-hidden="true"
+                >
+                  {{ s.title.charAt(0) }}
+                </div>
+              }
+            </div>
+            <p class="line-clamp-2 p-2 text-sm font-medium leading-tight">{{ s.title }}</p>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+}

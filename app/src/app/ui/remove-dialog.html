@@ -1,0 +1,78 @@
+@if (removal.scanning()) {
+  <div class="fixed inset-0 z-20 flex items-center justify-center bg-black/70 p-4" role="status">
+    <div
+      appDialogFocus
+      class="w-full max-w-sm space-y-2 rounded-2xl bg-zinc-900 p-5 text-center outline-none"
+    >
+      <p class="text-sm font-medium">Conferindo o histórico completo…</p>
+      <p class="text-xs text-zinc-400">
+        Para remover todos os episódios das séries, inclusive os fora da lista carregada.
+      </p>
+    </div>
+  </div>
+}
+
+@if (removal.pending()) {
+  <div
+    class="fixed inset-0 z-20 flex items-end justify-center bg-black/70 p-4 sm:items-center"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="dlg-remove-title"
+    (keydown.escape)="removal.closePending()"
+  >
+    <div appDialogFocus class="w-full max-w-sm space-y-4 rounded-2xl bg-zinc-900 p-5 outline-none">
+      <h2 id="dlg-remove-title" class="text-lg font-semibold">Remover do histórico?</h2>
+      <p class="text-sm text-zinc-300">
+        {{ removal.pendingText() }} Esta ação não pode ser desfeita.
+      </p>
+
+      @if (removal.progress(); as prog) {
+        <div
+          class="h-2 overflow-hidden rounded-full bg-zinc-800"
+          role="progressbar"
+          [attr.aria-valuenow]="prog.done"
+          [attr.aria-valuemax]="prog.total"
+        >
+          <div
+            class="h-full bg-red-500 transition-all"
+            [style.width.%]="prog.total ? (prog.done * 100) / prog.total : 0"
+          ></div>
+        </div>
+        <p class="text-xs text-zinc-400">
+          {{
+            removal.cancelRequested()
+              ? 'Cancelando após o lote atual…'
+              : 'Removendo ' + prog.done + ' de ' + prog.total + '…'
+          }}
+        </p>
+        <div class="flex justify-end">
+          <button
+            type="button"
+            class="btn"
+            [disabled]="removal.cancelRequested()"
+            (click)="removal.cancel()"
+          >
+            Cancelar remoção
+          </button>
+        </div>
+      } @else if (removal.removing()) {
+        <p class="text-sm text-zinc-300" role="status">{{ removal.phase() }}</p>
+        <div class="flex justify-end">
+          <button
+            type="button"
+            class="btn"
+            [disabled]="removal.cancelRequested()"
+            (click)="removal.cancel()"
+          >
+            Cancelar remoção
+          </button>
+        </div>
+      } @else {
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" class="btn" (click)="removal.closePending()">Cancelar</button>
+          <button type="button" class="btn-danger" (click)="removal.confirm()">Remover</button>
+        </div>
+      }
+    </div>
+  </div>
+}

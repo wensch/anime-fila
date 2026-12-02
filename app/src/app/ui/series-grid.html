@@ -1,0 +1,172 @@
+@if (h.visibleSeries().length === 0) {
+  <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
+    <p>{{ data.loaded() ? 'Nenhuma série encontrada.' : '' }}</p>
+    @if (data.loaded() && h.dateRangeInverted()) {
+      <p class="text-amber-300">A data inicial está depois da data final.</p>
+    }
+    @if (data.loaded() && h.hasFilters()) {
+      <button type="button" class="btn" (click)="h.clearFilters()">Limpar filtros</button>
+    }
+  </div>
+} @else {
+  <div class="flex min-h-12 items-center justify-between gap-2 text-sm text-zinc-400">
+    <span class="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span>
+        {{ plural(h.visibleSeries().length, 'série', 'séries') }}
+        @if (h.selectMode()) {
+          · {{ plural(h.selectedSeries().size, 'selecionada', 'selecionadas') }}
+        }
+      </span>
+    </span>
+    @if (h.selectMode()) {
+      <button type="button" class="link -mr-2 gap-1" (click)="h.toggleSelectMode()">
+        <svg
+          viewBox="0 0 24 24"
+          class="h-5 w-5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+        Cancelar seleção
+      </button>
+    } @else {
+      <button type="button" class="link -mr-2 gap-1" (click)="h.toggleSelectMode()">
+        <svg
+          viewBox="0 0 24 24"
+          class="h-5 w-5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 11l3 3 8-8" />
+          <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h9" />
+        </svg>
+        Selecionar várias
+      </button>
+    }
+  </div>
+  <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+    @for (s of h.visibleSeries(); track s.seriesId) {
+      <li
+        class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
+        [class.ring-2]="h.selectedSeries().has(s.seriesId)"
+        [class.ring-orange-500]="h.selectedSeries().has(s.seriesId)"
+      >
+        <div
+          class="relative aspect-video select-none bg-zinc-800 [-webkit-touch-callout:none]"
+          (click)="cardClick(s.seriesId, s.title)"
+          (pointerdown)="pressStart($event, s.seriesId)"
+          (pointermove)="pressMove($event)"
+          (pointerup)="pressCancel()"
+          (pointerleave)="pressCancel()"
+          (pointercancel)="pressCancel()"
+          (contextmenu)="$event.preventDefault()"
+        >
+          @if (data.coverSrc(s); as src) {
+            <img
+              [src]="src"
+              [alt]="s.title"
+              loading="lazy"
+              decoding="async"
+              class="h-full w-full object-cover"
+            />
+          } @else {
+            <div
+              class="flex h-full w-full items-center justify-center text-4xl font-bold text-zinc-600"
+              aria-hidden="true"
+            >
+              {{ s.title.charAt(0).toUpperCase() }}
+            </div>
+          }
+          @if (h.selectMode()) {
+            <label
+              class="absolute left-1 top-1 flex h-12 w-12 cursor-pointer items-center justify-center"
+            >
+              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-black/60">
+                <input
+                  type="checkbox"
+                  class="h-5 w-5 accent-orange-600"
+                  [attr.aria-label]="'Selecionar ' + s.title"
+                  [checked]="h.selectedSeries().has(s.seriesId)"
+                  (change)="h.toggleSeries(s.seriesId)"
+                  (click)="$event.stopPropagation()"
+                />
+              </span>
+            </label>
+          }
+        </div>
+        <div class="space-y-2 p-3">
+          <h2
+            class="line-clamp-2 cursor-pointer text-sm font-semibold leading-tight"
+            (click)="cardClick(s.seriesId, s.title)"
+          >
+            {{ s.title }}
+          </h2>
+          <p class="cursor-pointer text-xs text-zinc-400" (click)="cardClick(s.seriesId, s.title)">
+            {{ plural(s.episodeCount, 'episódio', 'episódios') }}
+            @if (s.lastWatchedAt) {
+              ·
+              <span [attr.title]="s.lastWatchedAt | date: 'dd/MM/yyyy HH:mm'">{{
+                relative(s.lastWatchedAt)
+              }}</span>
+            }
+          </p>
+          @if (!h.selectMode()) {
+            <div class="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                class="btn px-2"
+                [attr.aria-label]="'Ver episódios de ' + s.title"
+                title="Ver episódios"
+                (click)="nav.showSeriesEpisodes(s.seriesId, s.title)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="h-6 w-6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h13M3 12h7M3 18h7" />
+                  <path d="M14 13.5l7 4-7 4z" fill="currentColor" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="btn-danger px-2"
+                [attr.aria-label]="'Remover ' + s.title + ' do histórico'"
+                title="Remover do histórico"
+                [disabled]="removal.scanning() || data.loading()"
+                (click)="removal.startSeriesRemoval([s.seriesId])"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="h-6 w-6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
+                </svg>
+              </button>
+            </div>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+}

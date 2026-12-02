@@ -1,7 +1,7 @@
 <main
   class="mx-auto max-w-5xl px-4 pb-28"
-  [attr.inert]="pending() || update.available() ? '' : null"
-  [attr.aria-hidden]="pending() || update.available() ? 'true' : null"
+  [attr.inert]="removal.pending() || update.available() ? '' : null"
+  [attr.aria-hidden]="removal.pending() || update.available() ? 'true' : null"
 >
   <header
     class="flex items-center justify-between gap-3 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]"
@@ -10,18 +10,18 @@
       Crunchy<span class="text-orange-500">Sync</span>
     </h1>
     <div class="relative flex items-center">
-      @if (loggedIn()) {
+      @if (data.loggedIn()) {
         <button
           type="button"
           class="icon-btn"
           aria-label="Atualizar histórico"
-          [disabled]="loading()"
-          (click)="refresh()"
+          [disabled]="data.loading()"
+          (click)="data.refresh()"
         >
           <svg
             viewBox="0 0 24 24"
             class="h-6 w-6"
-            [class.spin]="loading()"
+            [class.spin]="data.loading()"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
@@ -39,8 +39,8 @@
         class="icon-btn"
         aria-label="Mais opções"
         aria-haspopup="menu"
-        [attr.aria-expanded]="menuOpen()"
-        (click)="menuOpen.set(!menuOpen())"
+        [attr.aria-expanded]="nav.menuOpen()"
+        (click)="nav.menuOpen.set(!nav.menuOpen())"
       >
         <svg viewBox="0 0 24 24" class="h-6 w-6" fill="currentColor" aria-hidden="true">
           <circle cx="12" cy="5" r="1.8" />
@@ -48,22 +48,22 @@
           <circle cx="12" cy="19" r="1.8" />
         </svg>
       </button>
-      @if (menuOpen()) {
+      @if (nav.menuOpen()) {
         <button
           type="button"
           class="fixed inset-0 z-20 cursor-default"
           aria-label="Fechar menu"
           tabindex="-1"
-          (click)="menuOpen.set(false)"
+          (click)="nav.menuOpen.set(false)"
         ></button>
         <div
           role="menu"
           class="absolute right-0 top-full z-30 mt-1 w-60 rounded-xl border border-zinc-700 bg-zinc-900 p-1 shadow-xl"
         >
-          <button type="button" role="menuitem" class="menu-item" (click)="openDiagnostics()">
+          <button type="button" role="menuitem" class="menu-item" (click)="nav.openDiagnostics()">
             Diagnóstico
           </button>
-          @if (loggedIn()) {
+          @if (data.loggedIn()) {
             <button type="button" role="menuitem" class="menu-item" (click)="doLogout()">
               Sair da conta
             </button>
@@ -76,130 +76,12 @@
     </div>
   </header>
 
-  @if (showDiag()) {
-    <section class="mb-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold">Diagnóstico</h2>
-        <div class="flex gap-2">
-          <button type="button" class="btn" (click)="copyLog()">
-            {{ copied() ? 'Copiado!' : 'Copiar' }}
-          </button>
-          <button type="button" class="btn" (click)="diag.clear()">Limpar</button>
-          <button type="button" class="btn" (click)="showDiag.set(false)">Fechar</button>
-        </div>
-      </div>
-      <pre
-        class="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-zinc-950 p-2 text-[11px] text-zinc-300"
-        >{{ diag.asText() || 'Nenhuma chamada ainda.' }}</pre>
-      <div class="mt-3 flex items-center justify-between gap-2 text-sm text-zinc-400">
-        <span
-          >Versão instalada: {{ update.currentBuild ? '#' + update.currentBuild : 'local' }}</span
-        >
-        <button type="button" class="btn" [disabled]="update.checking()" (click)="update.check()">
-          Verificar atualização
-        </button>
-      </div>
-      @if (update.lastResult(); as r) {
-        <p class="mt-1 text-sm text-zinc-400">{{ r }}</p>
-      }
-      <p class="mt-2 text-xs text-zinc-400">
-        Nunca contém senha ou token. Se algo falhar, envie um print desta tela.
-      </p>
-
-      <div class="mt-3 space-y-1">
-        <button
-          type="button"
-          class="btn w-full"
-          [disabled]="syncingWidgets() || !loggedIn()"
-          (click)="syncWidgetsNow()"
-        >
-          {{ syncingWidgets() ? 'Atualizando widgets…' : 'Atualizar os widgets agora' }}
-        </button>
-        <p class="text-xs text-zinc-400">
-          Faz a mesma busca em segundo plano dos widgets e mostra o resultado no registro acima.
-        </p>
-      </div>
-      <div class="mt-3 space-y-1">
-        <button
-          type="button"
-          class="btn w-full"
-          [disabled]="probing() || !loggedIn()"
-          (click)="probeApi()"
-        >
-          {{ probing() ? 'Investigando…' : 'Investigar a API (Fila e limites)' }}
-        </button>
-        <p class="text-xs text-zinc-400">
-          Só lê, não altera nada. Mostra nos registros acima o formato das respostas.
-        </p>
-      </div>
-
-      <button type="button" class="link mt-1 -ml-2" (click)="showAdvanced.set(!showAdvanced())">
-        Configurações avançadas da API
-      </button>
-      @if (showAdvanced()) {
-        <form
-          class="mt-2 space-y-3 text-sm text-zinc-300"
-          (submit)="
-            $event.preventDefault();
-            saveConfig({
-              baseUrl: bu.value,
-              basicAuth: ba.value,
-              mePath: mp.value,
-              historyPath: hp.value,
-              deletePath: dp.value,
-              objectsPath: op.value,
-              watchlistPath: wp.value,
-              locale: lc.value,
-            })
-          "
-        >
-          <label class="block"
-            >URL base<input #bu class="field" [value]="settings.config().baseUrl"
-          /></label>
-          <label class="block"
-            >Cliente OAuth (base64)<input #ba class="field" [value]="settings.config().basicAuth"
-          /></label>
-          <label class="block"
-            >Caminho /me<input #mp class="field" [value]="settings.config().mePath"
-          /></label>
-          <label class="block"
-            >Caminho do histórico<input #hp class="field" [value]="settings.config().historyPath"
-          /></label>
-          <label class="block"
-            >Caminho de exclusão<input #dp class="field" [value]="settings.config().deletePath"
-          /></label>
-          <label class="block"
-            >Caminho das capas de séries<input
-              #op
-              class="field"
-              [value]="settings.config().objectsPath"
-          /></label>
-          <label class="block"
-            >Caminho da lista "Continuar assistindo"<input
-              #wp
-              class="field"
-              [value]="settings.config().watchlistPath"
-          /></label>
-          <label class="block"
-            >Idioma<input #lc class="field" [value]="settings.config().locale"
-          /></label>
-          <div class="flex gap-2">
-            <button type="submit" class="btn-primary">Salvar</button>
-            <button
-              type="button"
-              class="btn"
-              (click)="settings.resetConfig(); showAdvanced.set(false)"
-            >
-              Restaurar padrão
-            </button>
-          </div>
-        </form>
-      }
-    </section>
+  @if (nav.showDiag()) {
+    <app-diagnostics />
   }
 
-  @if (!loggedIn()) {
-    @if (error(); as msg) {
+  @if (!data.loggedIn()) {
+    @if (data.error(); as msg) {
       <p
         role="alert"
         class="mb-4 rounded-lg border border-red-900 bg-red-950 px-3 py-2 text-sm text-red-200"
@@ -215,28 +97,33 @@
         Vai abrir a página oficial da Crunchyroll dentro do app. Entre com seu e-mail e senha
         normalmente e, se aparecer uma verificação, conclua-a.
       </p>
-      @if (loginError(); as msg) {
+      @if (data.loginError(); as msg) {
         <p role="alert" class="text-sm text-red-300">{{ msg }}</p>
       }
-      <button type="button" class="btn-primary w-full" [disabled]="loginBusy()" (click)="login()">
-        {{ loginBusy() ? 'Aguardando login…' : 'Entrar' }}
+      <button
+        type="button"
+        class="btn-primary w-full"
+        [disabled]="data.loginBusy()"
+        (click)="data.login()"
+      >
+        {{ data.loginBusy() ? 'Aguardando login…' : 'Entrar' }}
       </button>
       <p class="text-xs text-zinc-400">
         Sua senha é digitada só no site da Crunchyroll: o app nunca a vê nem a guarda.
       </p>
     </section>
   } @else {
-    <!-- Fixo no topo ao rolar: abas, busca, filtros e o caminho de volta. -->
+    <!-- Fixo no topo ao rolar: as três telas, a barra do Histórico e os avisos de erro. -->
     <div
       class="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 space-y-2 bg-zinc-950/95 px-4 pb-2 pt-1 backdrop-blur"
     >
-      <nav class="grid grid-cols-3 gap-2" aria-label="Visualização">
+      <nav class="grid grid-cols-3 gap-2" aria-label="Telas">
         <button
           type="button"
           class="tab min-w-0 gap-1.5 px-2"
-          [class.tab-on]="tab() === 'series'"
-          [attr.aria-current]="tab() === 'series' ? 'page' : null"
-          (click)="setTab('series')"
+          [class.tab-on]="nav.tab() === 'now'"
+          [attr.aria-current]="nav.tab() === 'now' ? 'page' : null"
+          (click)="nav.setTab('now')"
         >
           <svg
             viewBox="0 0 24 24"
@@ -248,46 +135,17 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <circle cx="12" cy="12" r="9" />
+            <path d="M10 8.5v7l6-3.5z" fill="currentColor" />
           </svg>
-          <span class="flex flex-col items-start leading-tight">
-            Séries
-            <span class="text-[11px] opacity-80">{{ allSeries().length }}</span>
-          </span>
+          Agora
         </button>
         <button
           type="button"
           class="tab min-w-0 gap-1.5 px-2"
-          [class.tab-on]="tab() === 'episodes'"
-          [attr.aria-current]="tab() === 'episodes' ? 'page' : null"
-          (click)="setTab('episodes')"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            class="h-5 w-5 shrink-0 max-[380px]:hidden"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-          </svg>
-          <span class="flex flex-col items-start leading-tight">
-            Episódios
-            <span class="text-[11px] opacity-80">{{ episodes().length }}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          class="tab min-w-0 gap-1.5 px-2"
-          [class.tab-on]="tab() === 'animes'"
-          [attr.aria-current]="tab() === 'animes' ? 'page' : null"
-          (click)="setTab('animes')"
+          [class.tab-on]="nav.tab() === 'season'"
+          [attr.aria-current]="nav.tab() === 'season' ? 'page' : null"
+          (click)="nav.setTab('season')"
         >
           <svg
             viewBox="0 0 24 24"
@@ -302,28 +160,18 @@
             <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
             <path d="M8 2.5v4M16 2.5v4M3 10h18" />
           </svg>
-          Animes
+          Temporada
         </button>
-      </nav>
-
-      <div class="flex gap-2" [hidden]="tab() === 'animes'">
-        <input
-          type="search"
-          aria-label="Buscar"
-          placeholder="Buscar série ou episódio…"
-          class="field min-w-0 flex-1"
-          [value]="filters().query"
-          (input)="setFilter({ query: $any($event.target).value })"
-        />
         <button
           type="button"
-          class="btn shrink-0 gap-2"
-          [attr.aria-expanded]="filtersOpen()"
-          (click)="filtersOpen.set(!filtersOpen())"
+          class="tab min-w-0 gap-1.5 px-2"
+          [class.tab-on]="nav.tab() === 'history'"
+          [attr.aria-current]="nav.tab() === 'history' ? 'page' : null"
+          (click)="nav.setTab('history')"
         >
           <svg
             viewBox="0 0 24 24"
-            class="h-5 w-5 shrink-0"
+            class="h-5 w-5 shrink-0 max-[380px]:hidden"
             fill="none"
             stroke="currentColor"
             stroke-width="2"
@@ -331,37 +179,25 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1" />
-            <circle cx="16" cy="6" r="2.2" />
-            <circle cx="10" cy="12" r="2.2" />
-            <circle cx="18" cy="18" r="2.2" />
+            <path d="M3 12a9 9 0 1 0 3-6.7" />
+            <path d="M3 4v5h5M12 7.5V12l3 2" />
           </svg>
-          Filtros
-          @if (activeFilterCount() > 0) {
-            <span class="rounded-full bg-orange-700 px-2 py-0.5 text-xs text-white">{{
-              activeFilterCount()
-            }}</span>
-          }
+          Histórico
         </button>
-      </div>
+      </nav>
 
-      @if (tab() === 'episodes' && drillTitle(); as t) {
-        <div class="flex items-center gap-2">
-          <button type="button" class="btn shrink-0" (click)="backToSeries()">
-            {{ drillOrigin() === 'animes' ? '← Animes' : '← Todas as séries' }}
-          </button>
-          <span class="min-w-0 truncate text-sm text-zinc-300">{{ t }}</span>
-        </div>
+      @if (nav.tab() === 'history') {
+        <app-history-toolbar />
       }
 
-      @if (error(); as msg) {
+      @if (data.error(); as msg) {
         <div
           role="alert"
           class="space-y-2 rounded-lg border border-red-900 bg-red-950 px-3 py-2 text-sm text-red-200"
         >
           <p>{{ msg }}</p>
-          @if (challenge()) {
-            <button type="button" class="btn-primary" (click)="resolveChallenge()">
+          @if (data.challenge()) {
+            <button type="button" class="btn-primary" (click)="data.resolveChallenge()">
               Concluir verificação
             </button>
           }
@@ -369,835 +205,37 @@
       }
     </div>
 
-    @if (filtersOpen() && tab() !== 'animes') {
-      <section
-        class="mb-3 mt-1 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
-        aria-label="Filtros"
-      >
-        <div class="grid grid-cols-2 gap-3 text-sm text-zinc-300">
-          <label
-            >{{ tab() === 'series' ? 'Última vez, a partir de' : 'Assistido a partir de'
-            }}<input
-              type="date"
-              class="field"
-              [value]="filters().from"
-              (input)="setFilter({ from: $any($event.target).value })"
-          /></label>
-          <label
-            >{{ tab() === 'series' ? 'Última vez, até' : 'Assistido até'
-            }}<input
-              type="date"
-              class="field"
-              [value]="filters().to"
-              (input)="setFilter({ to: $any($event.target).value })"
-          /></label>
-          @if (tab() === 'episodes') {
-            <label
-              >Episódio a partir de<input
-                type="number"
-                min="0"
-                inputmode="numeric"
-                class="field"
-                [value]="filters().epMin ?? ''"
-                (input)="setNumber('epMin', $any($event.target).value)"
-            /></label>
-            <label
-              >Episódio até<input
-                type="number"
-                min="0"
-                inputmode="numeric"
-                class="field"
-                [value]="filters().epMax ?? ''"
-                (input)="setNumber('epMax', $any($event.target).value)"
-            /></label>
-          } @else {
-            <label class="col-span-2"
-              >Ordenar por
-              <select class="field" [value]="sort()" (change)="sort.set($any($event.target).value)">
-                <option value="recent">Assistido recentemente</option>
-                <option value="oldest">Assistido há mais tempo</option>
-                <option value="title">Título (A–Z)</option>
-                <option value="count">Mais episódios</option>
-              </select>
-            </label>
-          }
-        </div>
-        <label class="block text-sm text-zinc-300"
-          >Sem assistir há mais de
-          <select class="field" (change)="setStale($any($event.target).value)">
-            <option value="" [selected]="filters().olderThanMonths === null">Qualquer tempo</option>
-            @for (m of staleOptions; track m) {
-              <option [value]="m" [selected]="filters().olderThanMonths === m">
-                {{ m === 1 ? '1 mês' : m + ' meses' }}
-              </option>
-            }
-          </select>
-        </label>
-        <label class="block text-sm text-zinc-300"
-          >Carregar até (episódios do histórico)
-          <select class="field" (change)="setMaxEpisodes($any($event.target).value)">
-            @for (n of limits; track n) {
-              <option [value]="n" [selected]="n === settings.maxEpisodes()">
-                {{ limitLabel(n) }}
-              </option>
-            }
-          </select>
-        </label>
-        @if (coverageFrom(); as from) {
-          <p class="text-sm text-zinc-400">
-            O app enxerga {{ plural(episodes().length, 'episódio', 'episódios') }}, desde
-            {{ from | date: 'dd/MM/yyyy' }}.
-            @if (mayHaveMore()) {
-              A Crunchyroll só entrega os mais recentes; o app guarda no aparelho o que já viu,
-              então o alcance cresce com o tempo.
-            }
-          </p>
-        }
-        @if (coverageGapAt(); as gap) {
-          <p
-            role="status"
-            class="rounded-lg border border-amber-900 bg-amber-950 px-3 py-2 text-sm text-amber-200"
-          >
-            Atenção: o app só enxerga o histórico a partir de {{ gap | date: 'dd/MM/yyyy' }}. Séries
-            que você parou de assistir antes disso não aparecem neste filtro.
-          </p>
-        }
-        <div class="flex items-center justify-between gap-2">
-          @if (hasFilters()) {
-            <button type="button" class="link -ml-2" (click)="clearFilters()">
-              Limpar filtros
-            </button>
-          } @else {
-            <span></span>
-          }
-          <button type="button" class="btn-primary" (click)="filtersOpen.set(false)">
-            Concluído
-          </button>
-        </div>
-      </section>
-    }
-
-    @if (loading() && episodes().length === 0) {
+    @if (data.loading() && data.episodes().length === 0) {
       <p class="sr-only" role="status">Carregando histórico…</p>
-      @if (tab() === 'series') {
-        <ul class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4" aria-hidden="true">
-          @for (n of skeletons; track n) {
-            <li class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
-              <div class="pulse aspect-video bg-zinc-800"></div>
-              <div class="space-y-2 p-3">
-                <div class="pulse h-4 w-3/4 rounded bg-zinc-800"></div>
-                <div class="pulse h-3 w-1/2 rounded bg-zinc-800"></div>
-                <div class="pulse h-12 rounded-xl bg-zinc-800"></div>
-              </div>
-            </li>
-          }
-        </ul>
-      } @else {
-        <ul class="mt-2 space-y-2" aria-hidden="true">
-          @for (n of skeletons; track n) {
-            <li class="pulse h-[4.5rem] rounded-xl border border-zinc-800 bg-zinc-900"></li>
-          }
-        </ul>
-      }
+      <ul class="mt-2 space-y-2" aria-hidden="true">
+        @for (n of skeletons; track n) {
+          <li class="pulse h-[4.5rem] rounded-xl border border-zinc-800 bg-zinc-900"></li>
+        }
+      </ul>
     } @else {
-      <div [hidden]="tab() !== 'series'">
-        @if (loading()) {
-          <p class="mb-2 text-center text-xs text-zinc-400">
-            Atualizando… (remoção liberada em instantes)
-          </p>
+      @switch (nav.tab()) {
+        @case ('now') {
+          <app-now-view />
         }
-        @if (continueItems().length > 0 && !hasFilters() && !selectMode()) {
-          <ng-template #thumb let-c>
-            @if (continueSrc(c); as src) {
-              <img
-                [src]="src"
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="h-full w-full object-cover"
-              />
-            } @else {
-              <div
-                class="flex h-full w-full items-center justify-center text-3xl font-bold text-zinc-600"
-                aria-hidden="true"
-              >
-                {{ c.seriesTitle.charAt(0) }}
-              </div>
-            }
-            @if (c.progress !== null) {
-              <div class="absolute inset-x-0 bottom-0 h-1 bg-zinc-700/80">
-                <div class="h-full bg-orange-500" [style.width.%]="c.progress * 100"></div>
-              </div>
-            }
-          </ng-template>
-          <ng-template #when let-c>
-            {{ c.hasRelease ? 'Lançado' : 'Visto' }}
-            <span [attr.title]="c.releasedAt | date: 'dd/MM/yyyy HH:mm'">{{
-              relative(c.releasedAt)
-            }}</span>
-          </ng-template>
-
-          <section class="mb-4" aria-labelledby="continue-title">
-            <div class="mb-2 flex items-center justify-between gap-2">
-              <h2 id="continue-title" class="text-base font-semibold">Continuar assistindo</h2>
-              <button
-                type="button"
-                class="icon-btn -mr-2"
-                aria-label="Aparência do widget"
-                [attr.aria-expanded]="widgetCfgOpen()"
-                (click)="widgetCfgOpen.set(!widgetCfgOpen())"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  class="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-                  <circle cx="16" cy="7" r="2" />
-                  <circle cx="8" cy="17" r="2" />
-                </svg>
-              </button>
-            </div>
-            @if (widgetCfgOpen()) {
-              <div class="mb-3 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
-                <div role="radiogroup" aria-label="Estilo" class="space-y-1">
-                  <p class="text-xs text-zinc-400">Estilo</p>
-                  <div class="grid grid-cols-3 gap-2">
-                    @for (st of widgetStyles; track st) {
-                      <button
-                        type="button"
-                        role="radio"
-                        class="tab"
-                        [class.tab-on]="settings.widgetStyle() === st"
-                        [attr.aria-checked]="settings.widgetStyle() === st"
-                        (click)="setWidgetStyle(st)"
-                      >
-                        {{ widgetStyleLabel[st] }}
-                      </button>
-                    }
-                  </div>
-                </div>
-                <div role="radiogroup" aria-label="Tamanho" class="space-y-1">
-                  <p class="text-xs text-zinc-400">Tamanho</p>
-                  <div class="grid grid-cols-3 gap-2">
-                    @for (sz of widgetSizes; track sz) {
-                      <button
-                        type="button"
-                        role="radio"
-                        class="tab"
-                        [class.tab-on]="settings.widgetSize() === sz"
-                        [attr.aria-checked]="settings.widgetSize() === sz"
-                        (click)="setWidgetSize(sz)"
-                      >
-                        {{ widgetSizeLabel[sz] }}
-                      </button>
-                    }
-                  </div>
-                </div>
-              </div>
-            }
-            <p class="mb-2 text-xs text-zinc-400">Lançamentos mais novos primeiro</p>
-
-            @switch (settings.widgetStyle()) {
-              @case ('list') {
-                <ul class="space-y-2">
-                  @for (c of continueItems(); track c.seriesId) {
-                    <li>
-                      <button
-                        type="button"
-                        class="flex w-full items-center gap-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-left"
-                        [attr.aria-label]="
-                          c.seriesTitle +
-                          (c.episodeNumber !== null ? ', episódio ' + c.episodeNumber : '') +
-                          '. Abrir na Crunchyroll'
-                        "
-                        (click)="openEpisode(c.episodeId)"
-                      >
-                        <div
-                          class="relative aspect-video shrink-0 overflow-hidden rounded-lg bg-zinc-800"
-                          [class]="listThumb()"
-                        >
-                          <ng-container
-                            *ngTemplateOutlet="thumb; context: { $implicit: c }"
-                          ></ng-container>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                          <p class="line-clamp-1 text-sm font-semibold">{{ c.seriesTitle }}</p>
-                          <p class="text-xs text-zinc-300">
-                            @if (c.episodeNumber !== null) {
-                              Ep. {{ c.episodeNumber }}
-                              ·
-                            }
-                            <ng-container
-                              *ngTemplateOutlet="when; context: { $implicit: c }"
-                            ></ng-container>
-                          </p>
-                        </div>
-                      </button>
-                    </li>
-                  }
-                </ul>
-              }
-              @case ('hero') {
-                @if (continueItems()[0]; as first) {
-                  <button
-                    type="button"
-                    class="relative block w-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 text-left"
-                    [attr.aria-label]="first.seriesTitle + '. Abrir na Crunchyroll'"
-                    (click)="openEpisode(first.episodeId)"
-                  >
-                    <div class="relative bg-zinc-800" [class]="heroShape()">
-                      <ng-container
-                        *ngTemplateOutlet="thumb; context: { $implicit: first }"
-                      ></ng-container>
-                      <div
-                        class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-12"
-                      >
-                        <p class="line-clamp-2 text-base font-semibold text-white">
-                          {{ first.seriesTitle }}
-                        </p>
-                        <p class="text-xs text-zinc-200">
-                          @if (first.episodeNumber !== null) {
-                            Ep. {{ first.episodeNumber }}
-                            ·
-                          }
-                          <ng-container
-                            *ngTemplateOutlet="when; context: { $implicit: first }"
-                          ></ng-container>
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                }
-                @if (continueItems().length > 1) {
-                  <ul
-                    class="-mx-4 mt-3 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
-                  >
-                    @for (c of continueItems().slice(1); track c.seriesId) {
-                      <li class="shrink-0 snap-start" [class]="heroRailCard()">
-                        <button
-                          type="button"
-                          class="block w-full text-left"
-                          [attr.aria-label]="c.seriesTitle + '. Abrir na Crunchyroll'"
-                          (click)="openEpisode(c.episodeId)"
-                        >
-                          <div class="relative aspect-video overflow-hidden rounded-lg bg-zinc-800">
-                            <ng-container
-                              *ngTemplateOutlet="thumb; context: { $implicit: c }"
-                            ></ng-container>
-                          </div>
-                          <p class="mt-1 line-clamp-1 text-xs font-semibold">{{ c.seriesTitle }}</p>
-                          <p class="text-[11px] text-zinc-400">
-                            <ng-container
-                              *ngTemplateOutlet="when; context: { $implicit: c }"
-                            ></ng-container>
-                          </p>
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                }
-              }
-              @default {
-                <ul
-                  class="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
-                >
-                  @for (c of continueItems(); track c.seriesId) {
-                    <li class="shrink-0 snap-start" [class]="carouselCard()">
-                      <button
-                        type="button"
-                        class="block w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-left"
-                        [attr.aria-label]="
-                          c.seriesTitle +
-                          (c.episodeNumber !== null ? ', episódio ' + c.episodeNumber : '') +
-                          '. Abrir na Crunchyroll'
-                        "
-                        (click)="openEpisode(c.episodeId)"
-                      >
-                        <div class="relative aspect-video bg-zinc-800">
-                          <ng-container
-                            *ngTemplateOutlet="thumb; context: { $implicit: c }"
-                          ></ng-container>
-                          @if (c.episodeNumber !== null) {
-                            <span
-                              class="absolute bottom-2 left-2 rounded bg-black/70 px-1.5 py-0.5 text-xs font-semibold text-white"
-                            >
-                              Ep. {{ c.episodeNumber }}
-                            </span>
-                          }
-                        </div>
-                        <div class="space-y-0.5 p-3">
-                          <p class="line-clamp-1 text-sm font-semibold leading-tight">
-                            {{ c.seriesTitle }}
-                          </p>
-                          <p class="text-xs text-zinc-400">
-                            <ng-container
-                              *ngTemplateOutlet="when; context: { $implicit: c }"
-                            ></ng-container>
-                          </p>
-                        </div>
-                      </button>
-                    </li>
-                  }
-                </ul>
-              }
-            }
-          </section>
+        @case ('season') {
+          <app-season-view />
         }
-        @if (visibleSeries().length === 0) {
-          <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
-            <p>{{ loaded() ? 'Nenhuma série encontrada.' : '' }}</p>
-            @if (loaded() && dateRangeInverted()) {
-              <p class="text-amber-300">A data inicial está depois da data final.</p>
-            }
-            @if (loaded() && hasFilters()) {
-              <button type="button" class="btn" (click)="clearFilters()">Limpar filtros</button>
-            }
-          </div>
-        } @else {
-          <div class="flex min-h-12 items-center justify-between gap-2 text-sm text-zinc-400">
-            <span class="flex min-w-0 flex-wrap items-center gap-x-2">
-              <span>
-                {{ plural(visibleSeries().length, 'série', 'séries') }}
-                @if (selectMode()) {
-                  · {{ plural(selectedSeries().size, 'selecionada', 'selecionadas') }}
-                }
-              </span>
-            </span>
-            @if (selectMode()) {
-              <button type="button" class="link -mr-2 gap-1" (click)="toggleSelectMode()">
-                <svg
-                  viewBox="0 0 24 24"
-                  class="h-5 w-5 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-                Cancelar seleção
-              </button>
-            } @else {
-              <button type="button" class="link -mr-2 gap-1" (click)="toggleSelectMode()">
-                <svg
-                  viewBox="0 0 24 24"
-                  class="h-5 w-5 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 11l3 3 8-8" />
-                  <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h9" />
-                </svg>
-                Selecionar várias
-              </button>
-            }
-          </div>
-          <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-            @for (s of visibleSeries(); track s.seriesId) {
-              <li
-                class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
-                [class.ring-2]="selectedSeries().has(s.seriesId)"
-                [class.ring-orange-500]="selectedSeries().has(s.seriesId)"
-              >
-                <div
-                  class="relative aspect-video select-none bg-zinc-800 [-webkit-touch-callout:none]"
-                  (click)="cardClick(s.seriesId, s.title)"
-                  (pointerdown)="pressStart($event, s.seriesId)"
-                  (pointermove)="pressMove($event)"
-                  (pointerup)="pressCancel()"
-                  (pointerleave)="pressCancel()"
-                  (pointercancel)="pressCancel()"
-                  (contextmenu)="$event.preventDefault()"
-                >
-                  @if (coverSrc(s); as src) {
-                    <img
-                      [src]="src"
-                      [alt]="s.title"
-                      loading="lazy"
-                      decoding="async"
-                      class="h-full w-full object-cover"
-                    />
-                  } @else {
-                    <div
-                      class="flex h-full w-full items-center justify-center text-4xl font-bold text-zinc-600"
-                      aria-hidden="true"
-                    >
-                      {{ s.title.charAt(0).toUpperCase() }}
-                    </div>
-                  }
-                  @if (selectMode()) {
-                    <label
-                      class="absolute left-1 top-1 flex h-12 w-12 cursor-pointer items-center justify-center"
-                    >
-                      <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-black/60">
-                        <input
-                          type="checkbox"
-                          class="h-5 w-5 accent-orange-600"
-                          [attr.aria-label]="'Selecionar ' + s.title"
-                          [checked]="selectedSeries().has(s.seriesId)"
-                          (change)="toggleSeries(s.seriesId)"
-                          (click)="$event.stopPropagation()"
-                        />
-                      </span>
-                    </label>
-                  }
-                </div>
-                <div class="space-y-2 p-3">
-                  <h2
-                    class="line-clamp-2 cursor-pointer text-sm font-semibold leading-tight"
-                    (click)="cardClick(s.seriesId, s.title)"
-                  >
-                    {{ s.title }}
-                  </h2>
-                  <p
-                    class="cursor-pointer text-xs text-zinc-400"
-                    (click)="cardClick(s.seriesId, s.title)"
-                  >
-                    {{ plural(s.episodeCount, 'episódio', 'episódios') }}
-                    @if (s.lastWatchedAt) {
-                      ·
-                      <span [attr.title]="s.lastWatchedAt | date: 'dd/MM/yyyy HH:mm'">{{
-                        relative(s.lastWatchedAt)
-                      }}</span>
-                    }
-                  </p>
-                  @if (!selectMode()) {
-                    <div class="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        class="btn px-2"
-                        [attr.aria-label]="'Ver episódios de ' + s.title"
-                        title="Ver episódios"
-                        (click)="showSeriesEpisodes(s.seriesId, s.title)"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          class="h-6 w-6"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 6h13M3 12h7M3 18h7" />
-                          <path d="M14 13.5l7 4-7 4z" fill="currentColor" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-danger px-2"
-                        [attr.aria-label]="'Remover ' + s.title + ' do histórico'"
-                        title="Remover do histórico"
-                        [disabled]="scanning() || loading()"
-                        (click)="startSeriesRemoval([s.seriesId])"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          class="h-6 w-6"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />
-                        </svg>
-                      </button>
-                    </div>
-                  }
-                </div>
-              </li>
-            }
-          </ul>
+        @case ('history') {
+          <app-history-view />
         }
-      </div>
-      <div [hidden]="tab() !== 'episodes'">
-        @if (loading()) {
-          <p class="mb-2 text-center text-xs text-zinc-400">
-            Atualizando… (remoção liberada em instantes)
-          </p>
-        }
-        @if (visibleEpisodes().length === 0) {
-          <div class="flex flex-col items-center gap-3 py-10 text-center text-zinc-400">
-            <p>{{ loaded() ? 'Nenhum episódio encontrado.' : '' }}</p>
-            @if (loaded() && dateRangeInverted()) {
-              <p class="text-amber-300">A data inicial está depois da data final.</p>
-            }
-            @if (loaded() && hasFilters()) {
-              <button type="button" class="btn" (click)="clearFilters()">Limpar filtros</button>
-            }
-          </div>
-        } @else {
-          <div class="flex min-h-12 items-center justify-between gap-2 text-sm text-zinc-400">
-            <span class="flex min-w-0 flex-wrap items-center gap-x-2">
-              <span>{{ plural(visibleEpisodes().length, 'episódio', 'episódios') }}</span>
-            </span>
-            <span class="flex gap-1">
-              <button type="button" class="link" (click)="selectAllVisible()">
-                Selecionar todos
-              </button>
-              @if (selected().size) {
-                <button type="button" class="link -mr-2" (click)="clearSelection()">
-                  Limpar seleção
-                </button>
-              }
-            </span>
-          </div>
-          <ul class="space-y-2">
-            @for (e of shownEpisodes(); track e.episodeId) {
-              <li>
-                <label
-                  class="flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-2"
-                  [class.border-orange-600]="selected().has(e.episodeId)"
-                >
-                  <input
-                    type="checkbox"
-                    class="h-6 w-6 shrink-0 accent-orange-600"
-                    [checked]="selected().has(e.episodeId)"
-                    (change)="toggle(e.episodeId)"
-                  />
-                  <div class="h-12 w-20 shrink-0 overflow-hidden rounded bg-zinc-800">
-                    @if (e.coverUrl) {
-                      <img
-                        [src]="e.coverUrl"
-                        alt=""
-                        loading="lazy"
-                        class="h-full w-full object-cover"
-                      />
-                    }
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-medium">{{ e.seriesTitle }}</p>
-                    <p class="truncate text-xs text-zinc-400">
-                      @if (e.episodeNumber !== null) {
-                        Ep. {{ e.episodeNumber }} ·
-                      }
-                      {{ e.episodeTitle }}
-                    </p>
-                    @if (e.watchedAt) {
-                      <p class="text-xs text-zinc-400">
-                        {{ e.watchedAt | date: 'dd/MM/yyyy HH:mm' }}
-                      </p>
-                    }
-                  </div>
-                  <button
-                    type="button"
-                    class="icon-btn shrink-0"
-                    [attr.aria-label]="
-                      'Abrir ' +
-                      e.seriesTitle +
-                      (e.episodeNumber !== null ? ' episódio ' + e.episodeNumber : '') +
-                      ' na Crunchyroll'
-                    "
-                    title="Abrir na Crunchyroll"
-                    (click)="$event.preventDefault(); openEpisode(e.episodeId)"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      class="h-6 w-6 text-orange-500"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"
-                      />
-                    </svg>
-                  </button>
-                </label>
-              </li>
-            }
-          </ul>
-          @if (visibleEpisodes().length > shownEpisodes().length) {
-            <button type="button" class="btn mt-3 w-full" (click)="limit.set(limit() + 100)">
-              Mostrar mais
-            </button>
-          }
-        }
-      </div>
-      <div [hidden]="tab() !== 'animes'">
-        @if (months().length === 0) {
-          <p class="py-10 text-center text-zinc-400">
-            {{ loaded() ? 'Ainda não há nada assistido no histórico.' : '' }}
-          </p>
-        } @else {
-          <div role="radiogroup" aria-label="Agrupar por" class="mt-2 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              role="radio"
-              class="tab"
-              [class.tab-on]="animeMode() === 'season'"
-              [attr.aria-checked]="animeMode() === 'season'"
-              (click)="setAnimeMode('season')"
-            >
-              Por temporada
-            </button>
-            <button
-              type="button"
-              role="radio"
-              class="tab"
-              [class.tab-on]="animeMode() === 'month'"
-              [attr.aria-checked]="animeMode() === 'month'"
-              (click)="setAnimeMode('month')"
-            >
-              Por mês
-            </button>
-          </div>
-
-          @if (animeMode() === 'season') {
-            <div
-              role="radiogroup"
-              aria-label="Temporada"
-              class="-mx-4 mt-2 flex snap-x gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
-            >
-              @for (o of seasonOpts(); track o.key) {
-                <button
-                  type="button"
-                  role="radio"
-                  class="tab shrink-0 snap-start px-4"
-                  [class.tab-on]="activeSeason() === o.key"
-                  [attr.aria-checked]="activeSeason() === o.key"
-                  (click)="selectSeason(o.key)"
-                >
-                  {{ o.label }}
-                  <span class="text-xs opacity-80">{{ o.animes }}</span>
-                </button>
-              }
-            </div>
-            @if (seasonOpts().length === 0) {
-              <p
-                class="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-300"
-              >
-                Ainda não deu para descobrir a temporada dos seus animes. Atualize a lista e tente
-                de novo.
-              </p>
-            }
-          } @else {
-            <div
-              role="radiogroup"
-              aria-label="Mês"
-              class="-mx-4 mt-2 flex snap-x gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
-            >
-              <button
-                type="button"
-                role="radio"
-                class="tab shrink-0 snap-start px-4"
-                [class.tab-on]="activeMonth() === 'all'"
-                [attr.aria-checked]="activeMonth() === 'all'"
-                (click)="selectMonth('all')"
-              >
-                Tudo
-              </button>
-              @for (m of months(); track m.key) {
-                <button
-                  type="button"
-                  role="radio"
-                  class="tab shrink-0 snap-start px-4"
-                  [class.tab-on]="activeMonth() === m.key"
-                  [attr.aria-checked]="activeMonth() === m.key"
-                  (click)="selectMonth(m.key)"
-                >
-                  {{ monthLabel(m.key) }}
-                  <span class="text-xs opacity-80">{{ m.animes }}</span>
-                </button>
-              }
-            </div>
-          }
-
-          <div class="mt-2 flex items-center justify-between gap-2">
-            <p class="min-w-0 text-sm text-zinc-400" role="status">{{ animeSummary() }}</p>
-            <button
-              type="button"
-              class="btn shrink-0 gap-2"
-              [disabled]="animeShown().length === 0 || exportingPdf()"
-              (click)="exportAnimesPdf()"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                class="h-5 w-5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
-                <path d="M14 3v5h5M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" />
-              </svg>
-              {{ exportingPdf() ? 'Preparando…' : 'PDF' }}
-            </button>
-          </div>
-          @if (animeGap(); as gap) {
-            <p
-              class="mt-2 rounded-lg border border-amber-900 bg-amber-950 px-3 py-2 text-sm text-amber-200"
-            >
-              O app só enxerga o histórico a partir de {{ gap | date: 'dd/MM/yyyy' }}: animes que
-              você parou de ver antes disso podem faltar aqui.
-            </p>
-          }
-
-          @if (animeShown().length === 0) {
-            <p class="py-10 text-center text-zinc-400">Nenhum anime aqui.</p>
-          } @else {
-            <ul class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-              @for (s of animeShown(); track s.seriesId) {
-                <li>
-                  <button
-                    type="button"
-                    class="block w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-left"
-                    [attr.aria-label]="s.title + '. Ver episódios'"
-                    (click)="showSeriesEpisodes(s.seriesId, s.title)"
-                  >
-                    <div class="relative aspect-video bg-zinc-800">
-                      @if (coverSrc(s); as src) {
-                        <img
-                          [src]="src"
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          class="h-full w-full object-cover"
-                        />
-                      } @else {
-                        <div
-                          class="flex h-full w-full items-center justify-center text-3xl font-bold text-zinc-600"
-                          aria-hidden="true"
-                        >
-                          {{ s.title.charAt(0) }}
-                        </div>
-                      }
-                    </div>
-                    <p class="line-clamp-2 p-2 text-sm font-medium leading-tight">{{ s.title }}</p>
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-        }
-      </div>
+      }
     }
   }
 </main>
 
-@if (scrolled() && !pending() && !scanning()) {
+@if (scrolled() && !removal.pending() && !removal.scanning()) {
   <button
     type="button"
     class="icon-btn fixed right-4 z-10 border border-zinc-700 bg-zinc-900/95 shadow-lg"
     [style.bottom]="
-      actionBarVisible() || notice() ? '6rem' : 'max(1rem, env(safe-area-inset-bottom))'
+      history.actionBarVisible() || notice.text()
+        ? '6rem'
+        : 'max(1rem, env(safe-area-inset-bottom))'
     "
     aria-label="Voltar ao topo"
     (click)="scrollToTop()"
@@ -1217,7 +255,7 @@
   </button>
 }
 
-@if (notice(); as msg) {
+@if (notice.text(); as msg) {
   <div
     role="status"
     class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-emerald-800 bg-emerald-950 py-1 pl-4 pr-1 text-sm text-emerald-100 shadow-lg"
@@ -1227,170 +265,12 @@
       type="button"
       class="icon-btn shrink-0"
       aria-label="Fechar aviso"
-      (click)="notice.set(null)"
+      (click)="notice.clear()"
     >
       ✕
     </button>
   </div>
 }
 
-@if (!pending() && !scanning()) {
-  @if (tab() === 'episodes' && selected().size > 0) {
-    <div
-      class="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-900/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-    >
-      <button
-        type="button"
-        class="btn-danger mx-auto flex w-full max-w-md"
-        [disabled]="loading()"
-        (click)="removeSelected()"
-      >
-        Remover {{ selected().size }} episódio(s) selecionado(s)
-      </button>
-    </div>
-  } @else if (tab() === 'series' && selectedSeries().size > 0) {
-    <div
-      class="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-800 bg-zinc-900/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-    >
-      <button
-        type="button"
-        class="btn-danger mx-auto flex w-full max-w-md"
-        [disabled]="loading()"
-        (click)="removeSelectedSeries()"
-      >
-        Remover {{ selectedSeries().size }} série(s) selecionada(s)
-      </button>
-    </div>
-  }
-}
-
-@if (scanning()) {
-  <div class="fixed inset-0 z-20 flex items-center justify-center bg-black/70 p-4" role="status">
-    <div
-      appDialogFocus
-      class="w-full max-w-sm space-y-2 rounded-2xl bg-zinc-900 p-5 text-center outline-none"
-    >
-      <p class="text-sm font-medium">Conferindo o histórico completo…</p>
-      <p class="text-xs text-zinc-400">
-        Para remover todos os episódios das séries, inclusive os fora da lista carregada.
-      </p>
-    </div>
-  </div>
-}
-
-@if (pending()) {
-  <div
-    class="fixed inset-0 z-20 flex items-end justify-center bg-black/70 p-4 sm:items-center"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="dlg-remove-title"
-    (keydown.escape)="closePending()"
-  >
-    <div appDialogFocus class="w-full max-w-sm space-y-4 rounded-2xl bg-zinc-900 p-5 outline-none">
-      <h2 id="dlg-remove-title" class="text-lg font-semibold">Remover do histórico?</h2>
-      <p class="text-sm text-zinc-300">{{ pendingText() }} Esta ação não pode ser desfeita.</p>
-
-      @if (removeProgress(); as prog) {
-        <div
-          class="h-2 overflow-hidden rounded-full bg-zinc-800"
-          role="progressbar"
-          [attr.aria-valuenow]="prog.done"
-          [attr.aria-valuemax]="prog.total"
-        >
-          <div
-            class="h-full bg-red-500 transition-all"
-            [style.width.%]="prog.total ? (prog.done * 100) / prog.total : 0"
-          ></div>
-        </div>
-        <p class="text-xs text-zinc-400">
-          {{
-            cancelRequested()
-              ? 'Cancelando após o lote atual…'
-              : 'Removendo ' + prog.done + ' de ' + prog.total + '…'
-          }}
-        </p>
-        <div class="flex justify-end">
-          <button
-            type="button"
-            class="btn"
-            [disabled]="cancelRequested()"
-            (click)="cancelRemoval()"
-          >
-            Cancelar remoção
-          </button>
-        </div>
-      } @else if (removing()) {
-        <p class="text-sm text-zinc-300" role="status">{{ removePhase() }}</p>
-        <div class="flex justify-end">
-          <button
-            type="button"
-            class="btn"
-            [disabled]="cancelRequested()"
-            (click)="cancelRemoval()"
-          >
-            Cancelar remoção
-          </button>
-        </div>
-      } @else {
-        <div class="grid grid-cols-2 gap-3">
-          <button type="button" class="btn" (click)="closePending()">Cancelar</button>
-          <button type="button" class="btn-danger" (click)="confirmRemoval()">Remover</button>
-        </div>
-      }
-    </div>
-  </div>
-}
-
-@if (update.available(); as build) {
-  <div
-    class="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 sm:items-center"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="dlg-update-title"
-    (keydown.escape)="update.progress() === null && update.dismiss()"
-  >
-    <div appDialogFocus class="w-full max-w-sm space-y-4 rounded-2xl bg-zinc-900 p-5 outline-none">
-      <h2 id="dlg-update-title" class="text-lg font-semibold">Nova versão disponível</h2>
-      <p class="text-sm text-zinc-300">
-        O build #{{ build }} está disponível (você tem o #{{ update.currentBuild }}). O app baixa a
-        atualização e abre a confirmação de instalação do Android. Seu login continua.
-      </p>
-      @if (update.progress(); as pct) {
-        <div
-          class="h-2 overflow-hidden rounded-full bg-zinc-800"
-          role="progressbar"
-          [attr.aria-valuenow]="pct"
-        >
-          <div class="h-full bg-orange-500 transition-all" [style.width.%]="pct"></div>
-        </div>
-        <p class="text-xs text-zinc-400">Baixando… {{ pct }}%</p>
-      } @else if (update.progress() === 0) {
-        <p class="text-xs text-zinc-400">Iniciando download…</p>
-      }
-      @if (update.downloadError(); as err) {
-        <p role="alert" class="text-sm text-amber-300">{{ err }}</p>
-        <button type="button" class="link -ml-2" (click)="update.downloadInBrowser()">
-          Baixar pelo navegador
-        </button>
-      }
-      <div class="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          class="btn"
-          [disabled]="update.progress() !== null"
-          (click)="update.dismiss()"
-        >
-          Depois
-        </button>
-        <button
-          type="button"
-          class="btn-primary"
-          [disabled]="update.progress() !== null"
-          (click)="update.download()"
-        >
-          Atualizar
-        </button>
-      </div>
-    </div>
-  </div>
-}
+<app-remove-dialog />
+<app-update-dialog />

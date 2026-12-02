@@ -10,7 +10,9 @@ export interface BackState {
   filtersOpen: boolean;
   selectMode: boolean;
   episodesSelected: number;
-  tab: 'series' | 'episodes' | 'animes';
+  /** Há uma série aberta pelo card (a faixa "← Voltar" está na tela). */
+  drilling: boolean;
+  tab: 'now' | 'season' | 'history';
 }
 
 export type BackAction =
@@ -22,13 +24,14 @@ export type BackAction =
   | 'closeFilters'
   | 'exitSelectMode'
   | 'clearEpisodeSelection'
-  | 'toSeries'
+  | 'leaveDrill'
+  | 'toNow'
   | 'exit';
 
 /**
- * Do mais "por cima" para o mais "por baixo": avisos, menus e painéis fecham primeiro,
- * depois a seleção, depois Episódios e Meses voltam para Séries, e só então o app sai.
- * Operações em andamento (remover, conferir histórico, baixar) consomem o Voltar sem fazer nada.
+ * Do mais "por cima" para o mais "por baixo": avisos, menus e painéis fecham primeiro, depois a
+ * seleção, depois a série aberta volta de onde veio, as outras telas voltam para Agora e só então o
+ * app sai. Operações em andamento (remover, conferir histórico, baixar) consomem o Voltar sem fazer nada.
  */
 export function backAction(s: BackState): BackAction {
   if (s.updateOpen) return s.updateBusy ? 'consume' : 'closeUpdate';
@@ -37,8 +40,9 @@ export function backAction(s: BackState): BackAction {
   if (s.menuOpen) return 'closeMenu';
   if (s.diagOpen) return 'closeDiag';
   if (s.filtersOpen) return 'closeFilters';
-  if (s.tab === 'series' && s.selectMode) return 'exitSelectMode';
-  if (s.tab === 'episodes' && s.episodesSelected > 0) return 'clearEpisodeSelection';
-  if (s.tab === 'episodes' || s.tab === 'animes') return 'toSeries';
+  if (s.selectMode) return 'exitSelectMode';
+  if (s.episodesSelected > 0) return 'clearEpisodeSelection';
+  if (s.drilling) return 'leaveDrill';
+  if (s.tab !== 'now') return 'toNow';
   return 'exit';
 }

@@ -1,0 +1,76 @@
+@if (h.drillTitle(); as t) {
+  <div class="flex items-center gap-2">
+    <button type="button" class="btn shrink-0" (click)="nav.leaveDrill()">
+      {{
+        h.drillOrigin() === 'season'
+          ? '← Temporada'
+          : h.drillOrigin() === 'now'
+            ? '← Agora'
+            : '← Séries'
+      }}
+    </button>
+    <span class="min-w-0 truncate text-sm text-zinc-300">{{ t }}</span>
+  </div>
+} @else {
+  <div role="radiogroup" aria-label="Mostrar" class="grid grid-cols-2 gap-2">
+    <button
+      type="button"
+      role="radio"
+      class="tab"
+      [class.tab-on]="h.mode() === 'series'"
+      [attr.aria-checked]="h.mode() === 'series'"
+      (click)="nav.setHistoryMode('series')"
+    >
+      Séries <span class="text-xs opacity-80">{{ data.allSeries().length }}</span>
+    </button>
+    <button
+      type="button"
+      role="radio"
+      class="tab"
+      [class.tab-on]="h.mode() === 'episodes'"
+      [attr.aria-checked]="h.mode() === 'episodes'"
+      (click)="nav.setHistoryMode('episodes')"
+    >
+      Episódios <span class="text-xs opacity-80">{{ data.episodes().length }}</span>
+    </button>
+  </div>
+}
+
+<div class="flex gap-2">
+  <input
+    type="search"
+    aria-label="Buscar"
+    placeholder="Buscar série ou episódio…"
+    class="field min-w-0 flex-1"
+    [value]="h.filters().query"
+    (input)="h.setFilter({ query: $any($event.target).value })"
+  />
+  <button
+    type="button"
+    class="btn shrink-0 gap-2"
+    [attr.aria-expanded]="h.filtersOpen()"
+    (click)="h.filtersOpen.set(!h.filtersOpen())"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      class="h-5 w-5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1" />
+      <circle cx="16" cy="6" r="2.2" />
+      <circle cx="10" cy="12" r="2.2" />
+      <circle cx="18" cy="18" r="2.2" />
+    </svg>
+    Filtros
+    @if (h.activeFilterCount() > 0) {
+      <span class="rounded-full bg-orange-700 px-2 py-0.5 text-xs text-white">{{
+        h.activeFilterCount()
+      }}</span>
+    }
+  </button>
+</div>

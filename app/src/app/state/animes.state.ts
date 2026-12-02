@@ -1,0 +1,155 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import {
+  ALL_MONTHS,
+  MonthSeries,
+  monthLabel,
+  monthStart,
+  monthsOf,
+  seasonLabel,
+  seasonOptions,
+  seasonStart,
+  seasonsBySeries,
+  seriesWatchedIn,
+} from '../months';
+import { PdfPrint, buildAnimeListHtml, pdfFileName } from '../pdf';
+import { plural } from '../text';
+import { DataStore } from './data.store';
+import { NoticeService } from './notice.service';
+
+export type AnimeShown = MonthSeries & { seasons: ReadonlySet<string> };
+
+/** A tela Temporada: os animes que você acompanha por temporada ou por mês (um dos dois). */
+@Injectable({ providedIn: 'root' })
+export class AnimesState {
+  private readonly data = inject(DataStore);
+  private readonly notice = inject(NoticeService);
+
+  /** Como agrupar: pela temporada de anime (padrão) ou pelo mês em que você assistiu. */
+  readonly mode = signal<'season' | 'month'>('season');
+  /** Mês escolhido ("2026-11" ou "all"); null = o mais recente com algo assistido. */
+  private readonly monthSel = signal<string | null>(null);
+  /** Temporada escolhida ("fall-2026" ou "?" = sem temporada); null = a mais recente. */
+  private readonly seasonSel = signal<string | null>(null);
+  readonly exportingPdf = signal(false);
+
+  readonly months = computed(() => monthsOf(this.data.episodes()));
+  readonly activeMonth = computed<string | null>(() => {
+    const sel = this.monthSel();
+    const list = this.months();
+    if (sel === ALL_MONTHS) return ALL_MONTHS;
+    return sel && list.some((m) => m.key === sel) ? sel : (list[0]?.key ?? null);
+  });
+  /** Todas as séries do histórico, com as temporadas de cada uma. */
+  private readonly allAnimes = computed<AnimeShown[]>(() => {
+    const covers = this.data.covers();
+    const seasons = seasonsBySeries(this.data.episodes(), this.data.seriesMeta());
+    return seriesWatchedIn(this.data.episodes(), ALL_MONTHS).map((s) => ({
+      ...s,
+      coverUrl: covers[s.seriesId] ?? s.coverUrl,
+      seasons: seasons.get(s.seriesId) ?? new Set<string>(),
+    }));
+  });
+  readonly seasonOpts = computed(() => seasonOptions(this.allAnimes()));
+  readonly activeSeason = computed<string | null>(() => {
+    const sel = this.seasonSel();
+    const list = this.seasonOpts();
+    return sel && list.some((o) => o.key === sel) ? sel : (list[0]?.key ?? null);
+  });
+  /** A lista na tela: os animes da temporada escolhida ou os vistos no mês escolhido. */
+  readonly shown = computed<AnimeShown[]>(() => {
+    if (this.mode() === 'season') {
+      const sel = this.activeSeason();
+      if (sel === null) return [];
+      return this.allAnimes().filter((i) =>
+        sel === '?' ? i.seasons.size === 0 : i.seasons.has(sel),
+      );
+    }
+    const month = this.activeMonth();
+    if (!month) return [];
+    const covers = this.data.covers();
+    const seasons = seasonsBySeries(this.data.episodes(), this.data.seriesMeta());
+    return seriesWatchedIn(this.data.episodes(), month).map((s) => ({
+      ...s,
+      coverUrl: covers[s.seriesId] ?? s.coverUrl,
+      seasons: seasons.get(s.seriesId) ?? new Set<string>(),
+    }));
+  });
+  /** Nome do que está sendo mostrado: "Outono 2026" ou "novembro de 2026". */
+  private readonly scope = computed(() => {
+    if (this.mode() === 'season') {
+      const key = this.activeSeason();
+      return key ? seasonLabel(key) : '';
+    }
+    const month = this.activeMonth();
+    return month === ALL_MONTHS ? 'todo o histórico' : monthLabel(month ?? '', true);
+  });
+  readonly summary = computed(() => {
+    const n = plural(this.shown().length, 'anime', 'animes');
+    return this.mode() === 'season'
+      ? `${n} que você acompanha em ${this.scope()}`
+      : `${n} em ${this.scope()}`;
+  });
+  /** O período escolhido começa antes do que o app enxerga do histórico: pode estar incompleto. */
+  readonly gap = computed(() => {
+    const from = this.data.coverageFrom();
+    if (from === null || !this.data.mayHaveMore()) return null;
+    let start = 0;
+    if (this.mode() === 'season') {
+      const key = this.activeSeason();
+      start = key && key !== '?' ? seasonStart(key) : 0;
+    } else {
+      const month = this.activeMonth();
+      start = month && month !== ALL_MONTHS ? monthStart(month) : 0;
+    }
+    return start !== 0 && start < from ? from : null;
+  });
+
+  setMode(mode: 'season' | 'month'): void {
+    this.mode.set(mode);
+  }
+  selectMonth(key: string): void {
+    this.monthSel.set(key);
+  }
+  selectSeason(key: string): void {
+    this.seasonSel.set(key);
+  }
+
+  /**
+   * Exporta em PDF a lista que está na tela (temporada ou mês escolhido): no celular abre a impressão
+   * do Android ("Salvar como PDF"); no navegador abre uma janela e chama o diálogo de impressão.
+   */
+  async exportPdf(): Promise<void> {
+    const items = this.shown();
+    if (items.length === 0 || this.exportingPdf()) return;
+    const scope = this.scope();
+    const title =
+      this.mode() === 'season' ? `Animes da temporada ${scope}` : `Animes assistidos em ${scope}`;
+    const html = buildAnimeListHtml({
+      title,
+      subtitle: this.summary(),
+      items: items.map((i) => ({ title: i.title, coverUrl: i.coverUrl })),
+      generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    });
+    const name = pdfFileName(title);
+    this.exportingPdf.set(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        await PdfPrint.print({ html, title: name });
+        this.notice.show('Na tela de impressão, escolha "Salvar como PDF".');
+      } else {
+        const w = window.open('', '_blank');
+        if (!w) throw new Error('janela bloqueada');
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+        setTimeout(() => w.print(), 600);
+        this.notice.show('Na janela de impressão, escolha "Salvar como PDF".');
+      }
+    } catch {
+      this.notice.show('Não consegui preparar o PDF.');
+    } finally {
+      this.exportingPdf.set(false);
+    }
+  }
+}
