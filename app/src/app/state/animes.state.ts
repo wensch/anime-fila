@@ -12,8 +12,10 @@ import {
   seriesWatchedIn,
 } from '../months';
 import { buildAnimeListHtml, pdfFileName } from '../pdf';
+import { buildAnimeListText } from '../list-text';
 import { plural } from '../text';
 import { DataStore } from './data.store';
+import { copyText } from './copy-text';
 import { NoticeService } from './notice.service';
 import { printPdf } from './print-pdf';
 
@@ -113,6 +115,21 @@ export class AnimesState {
   }
   selectSeason(key: string): void {
     this.seasonSel.set(key);
+  }
+
+  /** Copia a lista que está na tela em Markdown (só os nomes). */
+  async copyList(): Promise<void> {
+    const items = this.shown();
+    if (items.length === 0) return;
+    const scope = this.scope();
+    const text = buildAnimeListText({
+      title:
+        this.mode() === 'season' ? `Animes da temporada ${scope}` : `Animes assistidos em ${scope}`,
+      subtitle: this.summary(),
+      items: items.map((i) => ({ title: i.title })),
+      generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
+    });
+    await copyText(this.notice, text);
   }
 
   /**

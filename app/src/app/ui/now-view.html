@@ -239,27 +239,51 @@
         <h2 id="watching-title" class="text-base font-semibold">Assistindo agora</h2>
         <p class="text-xs text-zinc-400" role="status">{{ watching.summary() }}</p>
       </div>
-      <button
-        type="button"
-        class="btn shrink-0 gap-2"
-        [disabled]="watching.exportingPdf()"
-        (click)="watching.exportPdf()"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          class="h-5 w-5 shrink-0"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+      <div class="flex shrink-0 gap-2">
+        <button
+          type="button"
+          class="btn gap-2"
+          [disabled]="false"
+          (click)="watching.copyList()"
+          aria-label="Copiar a lista como texto"
         >
-          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
-          <path d="M14 3v5h5M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" />
-        </svg>
-        {{ watching.exportingPdf() ? 'Preparando…' : 'PDF' }}
-      </button>
+          <svg
+            viewBox="0 0 24 24"
+            class="h-5 w-5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+          </svg>
+          Copiar
+        </button>
+        <button
+          type="button"
+          class="btn gap-2"
+          [disabled]="watching.exportingPdf()"
+          (click)="watching.exportPdf()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="h-5 w-5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
+            <path d="M14 3v5h5M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" />
+          </svg>
+          {{ watching.exportingPdf() ? 'Preparando…' : 'PDF' }}
+        </button>
+      </div>
     </div>
     <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
       @for (i of watching.items(); track i.seriesId) {
