@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ContinueItem,
   EMPTY_FILTERS,
+  watchingNow,
   coverageGap,
   continueWatching,
   coverageStart,
@@ -50,6 +52,57 @@ const ep = (
   episodeNumber: num,
   coverUrl: null,
   watchedAt: played,
+});
+
+describe('watchingNow (assistindo agora)', () => {
+  const NOW = Date.parse('2026-12-16T12:00:00Z');
+  const day = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+  const e = (id: string, sid: string, n: number, ago: number, cover: string | null = null) =>
+    ({
+      episodeId: id,
+      seriesId: sid,
+      seriesTitle: 'S' + sid,
+      episodeTitle: null,
+      episodeNumber: n,
+      coverUrl: cover,
+      watchedAt: day(ago),
+    }) as Episode;
+  const next = (sid: string, n: number): ContinueItem => ({
+    seriesId: sid,
+    seriesTitle: 'S' + sid,
+    episodeId: `${sid}-next`,
+    episodeNumber: n,
+    episodeTitle: null,
+    coverUrl: null,
+    releasedAt: null,
+    hasRelease: true,
+    watchedAt: null,
+    progress: null,
+    isNext: true,
+  });
+
+  it('só entram séries com episódio visto na janela, a mais recente primeiro', () => {
+    const out = watchingNow(
+      [e('a1', 'A', 3, 2), e('a0', 'A', 2, 9), e('b1', 'B', 7, 1), e('o1', 'O', 1, 80)],
+      [],
+      NOW,
+    );
+    expect(out.map((i) => i.seriesId)).toEqual(['B', 'A']);
+    expect(out[1]).toMatchObject({ lastEpisode: 3, recentCount: 2 });
+  });
+
+  it('traz o próximo episódio da fila e ignora quem parou no meio', () => {
+    const q = [next('A', 4), { ...next('B', 8), isNext: false }];
+    const out = watchingNow([e('a1', 'A', 3, 2), e('b1', 'B', 7, 1)], q, NOW);
+    expect(out.find((i) => i.seriesId === 'A')?.next?.episodeNumber).toBe(4);
+    expect(out.find((i) => i.seriesId === 'B')?.next).toBeNull();
+  });
+
+  it('usa a capa e o título do episódio mais recente; sem episódios, lista vazia', () => {
+    const out = watchingNow([e('a0', 'A', 1, 5, 'https://img/old'), e('a1', 'A', 2, 1)], [], NOW);
+    expect(out[0].coverUrl).toBe('https://img/old');
+    expect(watchingNow([], [], NOW)).toEqual([]);
+  });
 });
 
 describe('normalização', () => {

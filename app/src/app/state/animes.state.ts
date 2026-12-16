@@ -1,5 +1,4 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Capacitor } from '@capacitor/core';
 import {
   ALL_MONTHS,
   MonthSeries,
@@ -12,10 +11,11 @@ import {
   seasonsBySeries,
   seriesWatchedIn,
 } from '../months';
-import { PdfPrint, buildAnimeListHtml, pdfFileName } from '../pdf';
+import { buildAnimeListHtml, pdfFileName } from '../pdf';
 import { plural } from '../text';
 import { DataStore } from './data.store';
 import { NoticeService } from './notice.service';
+import { printPdf } from './print-pdf';
 
 export type AnimeShown = MonthSeries & { seasons: ReadonlySet<string> };
 
@@ -134,20 +134,7 @@ export class AnimesState {
     const name = pdfFileName(title);
     this.exportingPdf.set(true);
     try {
-      if (Capacitor.isNativePlatform()) {
-        await PdfPrint.print({ html, title: name });
-        this.notice.show('Na tela de impressão, escolha "Salvar como PDF".');
-      } else {
-        const w = window.open('', '_blank');
-        if (!w) throw new Error('janela bloqueada');
-        w.document.write(html);
-        w.document.close();
-        w.focus();
-        setTimeout(() => w.print(), 600);
-        this.notice.show('Na janela de impressão, escolha "Salvar como PDF".');
-      }
-    } catch {
-      this.notice.show('Não consegui preparar o PDF.');
+      await printPdf(this.notice, html, name);
     } finally {
       this.exportingPdf.set(false);
     }

@@ -321,6 +321,63 @@ export interface ContinueItem {
   isNext: boolean;
 }
 
+/** Um anime que você está assistindo agora (visto há pouco), com o próximo episódio se já saiu. */
+export interface WatchingItem {
+  seriesId: string;
+  title: string;
+  coverUrl: string | null;
+  lastWatchedAt: string | null;
+  /** Número do último episódio que você viu. */
+  lastEpisode: number | null;
+  /** Episódios vistos na janela. */
+  recentCount: number;
+  /** O próximo episódio já lançado (da fila "Continuar assistindo"), se houver. */
+  next: ContinueItem | null;
+}
+
+/**
+ * Animes que você está assistindo agora: os que têm episódio visto nos últimos `days` dias, o mais
+ * recente primeiro. O próximo episódio vem da fila "Continuar assistindo" (só quando já foi lançado).
+ */
+export function watchingNow(
+  episodes: Episode[],
+  queue: ContinueItem[],
+  now = Date.now(),
+  days = 30,
+): WatchingItem[] {
+  const since = now - days * 86_400_000;
+  const bySeries = new Map<string, WatchingItem>();
+  const lastAt = new Map<string, number>();
+  for (const e of episodes) {
+    const t = time(e.watchedAt);
+    if (t === 0 || t < since) continue;
+    let item = bySeries.get(e.seriesId);
+    if (!item) {
+      item = {
+        seriesId: e.seriesId,
+        title: e.seriesTitle,
+        coverUrl: null,
+        lastWatchedAt: null,
+        lastEpisode: null,
+        recentCount: 0,
+        next: queue.find((c) => c.seriesId === e.seriesId && c.isNext) ?? null,
+      };
+      bySeries.set(e.seriesId, item);
+    }
+    item.recentCount += 1;
+    if (t >= (lastAt.get(e.seriesId) ?? 0)) {
+      lastAt.set(e.seriesId, t);
+      item.lastWatchedAt = e.watchedAt;
+      item.lastEpisode = e.episodeNumber;
+      item.title = e.seriesTitle;
+      if (e.coverUrl) item.coverUrl = e.coverUrl;
+    } else if (!item.coverUrl && e.coverUrl) {
+      item.coverUrl = e.coverUrl;
+    }
+  }
+  return [...bySeries.values()].sort((a, b) => time(b.lastWatchedAt) - time(a.lastWatchedAt));
+}
+
 /** Assistiu o episódio até o fim? Sem informação de progresso, conta como assistido. */
 export function isWatched(e: Episode): boolean {
   return e.progress === null || e.progress === undefined || e.progress >= 0.9;

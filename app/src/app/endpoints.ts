@@ -57,6 +57,8 @@ export const FULL_SCAN_LIMIT = 5000;
 export const MAX_CATALOG_IDS = 3000;
 /** Quantos episódios o app guarda no aparelho (histórico acumulado). */
 export const ARCHIVE_MAX = 8000;
+/** "Assistindo agora": animes com episódio visto nesse número de dias. */
+export const WATCHING_DAYS = 30;
 /** Rodadas extras de remoção: os episódios mais antigos "sobem" na janela depois que os recentes saem. */
 export const MAX_REMOVE_ROUNDS = 10;
 

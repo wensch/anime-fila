@@ -227,11 +227,99 @@
     }
   </section>
 } @else {
-  <p class="py-10 text-center text-zinc-400">
-    {{
-      data.loaded()
-        ? 'Nada para continuar agora. Quando você começar um anime, ele aparece aqui.'
-        : ''
-    }}
+  <p class="py-6 text-center text-zinc-400">
+    {{ data.loaded() ? 'Nenhum episódio novo esperando por você agora.' : '' }}
   </p>
+}
+
+@if (watching.items().length > 0) {
+  <section class="mt-6" aria-labelledby="watching-title">
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h2 id="watching-title" class="text-base font-semibold">Assistindo agora</h2>
+        <p class="text-xs text-zinc-400" role="status">{{ watching.summary() }}</p>
+      </div>
+      <button
+        type="button"
+        class="btn shrink-0 gap-2"
+        [disabled]="watching.exportingPdf()"
+        (click)="watching.exportPdf()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          class="h-5 w-5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
+          <path d="M14 3v5h5M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5" />
+        </svg>
+        {{ watching.exportingPdf() ? 'Preparando…' : 'PDF' }}
+      </button>
+    </div>
+    <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+      @for (i of watching.items(); track i.seriesId) {
+        <li class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+          <button
+            type="button"
+            class="block w-full text-left"
+            [attr.aria-label]="i.title + '. Ver episódios'"
+            (click)="nav.showSeriesEpisodes(i.seriesId, i.title)"
+          >
+            <div class="relative aspect-video bg-zinc-800">
+              @if (data.coverSrc(i); as src) {
+                <img
+                  [src]="src"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="h-full w-full object-cover"
+                />
+              } @else {
+                <div
+                  class="flex h-full w-full items-center justify-center text-3xl font-bold text-zinc-600"
+                  aria-hidden="true"
+                >
+                  {{ i.title.charAt(0) }}
+                </div>
+              }
+            </div>
+            <div class="space-y-0.5 p-2">
+              <p class="line-clamp-2 text-sm font-medium leading-tight">{{ i.title }}</p>
+              <p class="text-xs text-zinc-400">
+                @if (i.lastEpisode !== null) {
+                  Ep. {{ i.lastEpisode }} ·
+                }
+                {{ relative(i.lastWatchedAt) }}
+              </p>
+            </div>
+          </button>
+          @if (i.next; as n) {
+            <button
+              type="button"
+              class="w-full border-t border-zinc-800 bg-orange-950 px-2 py-2 text-left text-xs font-semibold text-orange-200"
+              [attr.aria-label]="
+                'Abrir ' +
+                i.title +
+                (n.episodeNumber !== null ? ' episódio ' + n.episodeNumber : '') +
+                ' na Crunchyroll'
+              "
+              (click)="openEpisode(n.episodeId)"
+            >
+              ▶
+              {{
+                n.episodeNumber !== null
+                  ? 'Ep. ' + n.episodeNumber + ' disponível'
+                  : 'Próximo episódio'
+              }}
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </section>
 }
