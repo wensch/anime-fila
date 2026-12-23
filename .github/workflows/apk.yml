@@ -63,7 +63,9 @@ jobs:
           path: app/android/app/build/outputs/apk/release/app-release.apk
 
       # Release fixa "apk-latest": abra a página no celular e baixe o APK.
+      # Só a branch principal vira atualização no celular; as outras apenas conferem se compila.
       - name: Publish release
+        if: github.ref_name == github.event.repository.default_branch || github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
