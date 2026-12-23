@@ -137,13 +137,13 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
   };
 
   const historyPath = fill(cfg.historyPath, { account: accountId });
-  const readHistory = async (): Promise<Episode[]> => {
+  const readHistory = async (locale: string): Promise<Episode[]> => {
     const byId = new Map<string, Episode>();
     for (let page = 1; page <= HISTORY_PAGES; page++) {
       const body = await get(historyPath, {
         page: String(page),
         page_size: '100',
-        locale: cfg.locale,
+        locale,
       });
       const data: any[] = body?.data ?? [];
       for (const raw of data) {
@@ -165,8 +165,9 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
       });
       const queue = normalizeWatchlist(body);
       if (queue !== null) {
-        // O histórico só interessa ao Radar: se falhar, os widgets seguem funcionando.
-        const seen = cfg.radar ? await readHistory().catch(() => []) : [];
+        // O histórico só interessa ao Radar: se falhar, os widgets seguem funcionando. Em inglês
+        // porque o MyAnimeList não conhece os títulos em português.
+        const seen = cfg.radar ? await readHistory('en-US').catch(() => []) : [];
         return {
           radar: radarData(seen) ?? undefined,
           items: toWidgetPayload(queue),
@@ -182,7 +183,7 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
   }
 
   // 3) Plano B: histórico recente.
-  const episodes = await readHistory();
+  const episodes = await readHistory(cfg.locale);
   const latest = latestPerSeries(episodes).slice(0, QUEUE_CANDIDATES);
 
   // 4) Próximo episódio das séries cujo último episódio já terminou (com resultado guardado).

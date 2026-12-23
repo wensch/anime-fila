@@ -91,7 +91,7 @@ final class RadarClient {
                 p.edit().remove("token").putString("error", "O Radar não reconhece mais este aparelho. Conecte de novo.").apply();
             }
         } catch (Exception e) {
-            p.edit().putString("error", "Sem resposta do Radar. O app tenta de novo sozinho.").apply();
+            p.edit().putString("error", "A conexão caiu no meio do envio. O app continua de onde parou, sozinho.").apply();
         }
     }
 
