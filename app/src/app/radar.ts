@@ -2,8 +2,10 @@ import { isWatched } from './history';
 import { Episode } from './models';
 
 /** O catálogo de animes que recebe o que foi visto (repositório addiction-catalog). */
-export const RADAR_URL = 'https://catalogo.mawen.app/crunchysync';
-/** Limite de temporadas por envio: mantém o endereço pequeno para o Android abrir. */
+export const RADAR_CONNECT_URL = 'https://catalogo.mawen.app/conectar-app';
+/** Onde a pessoa resolve as séries que o Radar não reconheceu. */
+export const RADAR_DOUBTS_URL = 'https://catalogo.mawen.app/importar';
+/** Limite de temporadas por envio: as mais recentes bastam, o resto já foi. */
 export const RADAR_MAX = 400;
 
 type Row = [
@@ -41,15 +43,19 @@ export function radarRows(episodes: Episode[]): Row[] {
 }
 
 /**
- * Endereço que leva a lista para o Radar. Os dados vão depois do `#`: o navegador não os manda
- * para servidor nenhum. Nada de conta, e-mail ou sessão da Crunchyroll entra aqui.
+ * O que vai para o Radar, em base64url de {"v":1,"s":[...]}; null se não há episódio terminado.
+ * Nada de conta, e-mail ou sessão da Crunchyroll entra aqui.
  */
-export function radarUrl(episodes: Episode[]): string | null {
+export function radarData(episodes: Episode[]): string | null {
   const s = radarRows(episodes);
   if (s.length === 0) return null;
   const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, s }));
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
-  const data = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${RADAR_URL}#d=${data}`;
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Link com que o Radar devolve a autorização: crunchysync://radar?t=<código>. */
+export function parseRadarLink(url: string | null | undefined): string | null {
+  return /^crunchysync:\/\/radar\/?\?t=([A-Za-z0-9_-]{40,60})$/.exec(url ?? '')?.[1] ?? null;
 }

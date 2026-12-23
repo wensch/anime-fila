@@ -1,10 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Browser } from '@capacitor/browser';
 import { WATCHING_DAYS } from '../endpoints';
 import { WatchingItem, watchingNow } from '../history';
 import { buildAnimeListHtml, pdfFileName } from '../pdf';
 import { buildAnimeListText } from '../list-text';
-import { radarUrl } from '../radar';
 import { plural, relativeTime } from '../text';
 import { DataStore } from './data.store';
 import { copyText } from './copy-text';
@@ -50,20 +48,6 @@ export class WatchingState {
       generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
     });
     await copyText(this.notice, text);
-  }
-
-  /** Abre o Radar de Animes no navegador com o histórico inteiro; lá a pessoa confere antes de salvar. */
-  async sendToRadar(): Promise<void> {
-    const url = radarUrl(this.data.episodes());
-    if (url === null) {
-      this.notice.show('Nenhum episódio terminado para enviar.');
-      return;
-    }
-    try {
-      await Browser.open({ url });
-    } catch {
-      this.notice.show('Não consegui abrir o Radar no navegador.');
-    }
   }
 
   async exportPdf(): Promise<void> {

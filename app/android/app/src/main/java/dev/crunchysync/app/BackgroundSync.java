@@ -148,6 +148,7 @@ final class BackgroundSync {
         try {
             JSONObject cfg = new JSONObject(cfgJson);
             cfg.put("next", new JSONObject(SyncStore.next(ctx)));
+            cfg.put("radar", RadarClient.connected(ctx));
             // Dá folga para o tempo limite: o JS para de iniciar buscas antes dele.
             cfg.put("budgetMs", Math.max(8_000L, Math.min(45_000L, timeoutMs - 25_000L)));
             String js = readAsset("bg-sync.js")
@@ -217,6 +218,9 @@ final class BackgroundSync {
             SyncStore.setError(ctx, "");
             SyncStore.setSource(ctx, r.optString("source", ""));
             HomeWidgetPlugin.apply(ctx, items); // baixa as miniaturas, guarda e redesenha os widgets
+            // Por último, com os widgets já prontos: o Radar fora do ar não atrapalha nada aqui.
+            main.removeCallbacks(timeout); // a busca já terminou: a demora do Radar não é falha dela
+            RadarClient.send(ctx, r.optString("radar", ""), false);
             main.post(() -> finish(true));
         } catch (Exception e) {
             final String reason = "salvar: " + shorten(e.getMessage());

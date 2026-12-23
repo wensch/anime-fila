@@ -251,6 +251,22 @@ describe('fonte: lista da Crunchyroll', () => {
     expect(calls.some((c) => c.path.includes('/cms/'))).toBe(false);
   });
 
+  it('ligado ao Radar, manda também o que foi visto; sem ele, não lê o histórico', async () => {
+    const world: World = {
+      history: [hist('A', 1), hist('B', 2, { playhead: 200 })],
+      nextOf: {},
+      watchlist: { data: [entry('X')] },
+    };
+    const on = await run({ ...withList(), radar: true }, deps(fakeFetch(world).f));
+    const b64 = on.radar!.replace(/-/g, '+').replace(/_/g, '/');
+    const sent = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))),
+    );
+    expect(sent.s.map((r: unknown[]) => [r[0], r[2], r[3]])).toEqual([['A', 1, 9]]); // B parou no meio
+    expect(on.items.map((i) => i.seriesId)).toEqual(['X']);
+    expect((await run(withList(), deps(fakeFetch(world).f))).radar).toBeUndefined();
+  });
+
   it('lista vazia da Crunchyroll vale: nada para continuar (não volta ao histórico)', async () => {
     const { f } = fakeFetch({ history: [hist('A', 1)], nextOf: {}, watchlist: { data: [] } });
     const r = await run(withList(), deps(f));

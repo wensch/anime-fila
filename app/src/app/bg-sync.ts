@@ -27,6 +27,7 @@ import {
   normalizeCatalogEpisodes,
   normalizeSeasons,
 } from './queue';
+import { radarData } from './radar';
 import { WidgetPushItem, toWidgetPayload } from './widget';
 import { normalizeWatchlist } from './watchlist';
 
@@ -39,6 +40,8 @@ export interface BgConfig extends Partial<ApiConfig> {
   deviceId: string;
   /** Resultado da busca do próximo episódio de cada série, da execução anterior. */
   next: Record<string, NextState>;
+  /** Ligado ao Radar de Animes: além da fila, devolve o que foi visto. */
+  radar?: boolean;
   /** Tempo (ms) depois do qual não começa novas buscas no catálogo. */
   budgetMs?: number;
 }
@@ -49,6 +52,8 @@ export interface BgResult {
   accountId: string;
   /** De onde veio a lista: a da própria Crunchyroll ou montada a partir do histórico. */
   source: 'watchlist' | 'history';
+  /** O que mandar ao Radar de Animes (ver radar.ts), se estiver ligado e houver algo. */
+  radar?: string;
 }
 
 /** SESSION = a sessão da Crunchyroll caiu (é preciso entrar de novo no app). */
@@ -131,6 +136,25 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
     }
   };
 
+  const historyPath = fill(cfg.historyPath, { account: accountId });
+  const readHistory = async (): Promise<Episode[]> => {
+    const byId = new Map<string, Episode>();
+    for (let page = 1; page <= HISTORY_PAGES; page++) {
+      const body = await get(historyPath, {
+        page: String(page),
+        page_size: '100',
+        locale: cfg.locale,
+      });
+      const data: any[] = body?.data ?? [];
+      for (const raw of data) {
+        const ep = normalizeHistoryItem(raw);
+        if (ep) byId.set(ep.episodeId, ep);
+      }
+      if (data.length < 100) break;
+    }
+    return [...byId.values()];
+  };
+
   // 2) A lista "Continuar assistindo" da própria Crunchyroll, quando ela responde no formato esperado.
   {
     try {
@@ -141,7 +165,10 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
       });
       const queue = normalizeWatchlist(body);
       if (queue !== null) {
+        // O histórico só interessa ao Radar: se falhar, os widgets seguem funcionando.
+        const seen = cfg.radar ? await readHistory().catch(() => []) : [];
         return {
+          radar: radarData(seen) ?? undefined,
           items: toWidgetPayload(queue),
           next: cfg.next ?? {},
           accountId,
@@ -155,22 +182,7 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
   }
 
   // 3) Plano B: histórico recente.
-  const byId = new Map<string, Episode>();
-  const historyPath = fill(cfg.historyPath, { account: accountId });
-  for (let page = 1; page <= HISTORY_PAGES; page++) {
-    const body = await get(historyPath, {
-      page: String(page),
-      page_size: '100',
-      locale: cfg.locale,
-    });
-    const data: any[] = body?.data ?? [];
-    for (const raw of data) {
-      const ep = normalizeHistoryItem(raw);
-      if (ep) byId.set(ep.episodeId, ep);
-    }
-    if (data.length < 100) break;
-  }
-  const episodes = [...byId.values()];
+  const episodes = await readHistory();
   const latest = latestPerSeries(episodes).slice(0, QUEUE_CANDIDATES);
 
   // 4) Próximo episódio das séries cujo último episódio já terminou (com resultado guardado).
@@ -219,5 +231,6 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
     next,
     accountId,
     source: 'history',
+    radar: cfg.radar ? (radarData(episodes) ?? undefined) : undefined,
   };
 }

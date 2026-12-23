@@ -232,6 +232,33 @@
   </p>
 }
 
+@if (radar.status(); as r) {
+  <section
+    class="mt-6 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
+    aria-labelledby="radar-title"
+  >
+    <h2 id="radar-title" class="text-base font-semibold">Radar de Animes</h2>
+    <p class="mt-1 text-sm text-zinc-300" role="status">{{ radar.summary() }}</p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      @if (!r.connected) {
+        <button type="button" class="btn-primary" (click)="radar.connect()">
+          Conectar ao Radar
+        </button>
+      } @else {
+        @if (r.doubts > 0) {
+          <button type="button" class="btn-primary" (click)="radar.openDoubts()">
+            Resolver {{ r.doubts }} no Radar
+          </button>
+        }
+        <button type="button" class="btn" [disabled]="radar.sending()" (click)="radar.sendNow()">
+          Enviar agora
+        </button>
+        <button type="button" class="btn" (click)="radar.disconnect()">Desconectar</button>
+      }
+    </div>
+  </section>
+}
+
 @if (watching.items().length > 0) {
   <section class="mt-6" aria-labelledby="watching-title">
     <div class="mb-2 flex items-center justify-between gap-2">
@@ -285,9 +312,6 @@
         </button>
       </div>
     </div>
-    <button type="button" class="btn mb-3 w-full" (click)="watching.sendToRadar()">
-      Enviar ao Radar de Animes
-    </button>
     <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
       @for (i of watching.items(); track i.seriesId) {
         <li class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
