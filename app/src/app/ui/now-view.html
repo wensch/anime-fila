@@ -285,6 +285,9 @@
         </button>
       </div>
     </div>
+    <button type="button" class="btn mb-3 w-full" (click)="watching.sendToRadar()">
+      Enviar ao Radar de Animes
+    </button>
     <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
       @for (i of watching.items(); track i.seriesId) {
         <li class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
