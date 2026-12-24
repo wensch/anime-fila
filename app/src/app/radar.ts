@@ -59,3 +59,12 @@ export function radarData(episodes: Episode[]): string | null {
 export function parseRadarLink(url: string | null | undefined): string | null {
   return /^crunchysync:\/\/radar\/?\?t=([A-Za-z0-9_-]{40,60})$/.exec(url ?? '')?.[1] ?? null;
 }
+
+/** Um pedido vale por pouco tempo: o Android entrega o mesmo link de novo ao reabrir o app. */
+const SYNC_TTL_MS = 2 * 60_000;
+
+/** Pedido do botão "Buscar da Crunchyroll" do Radar: crunchysync://sync?n=<hora em ms>. */
+export function parseSyncLink(url: string | null | undefined, now = Date.now()): number | null {
+  const n = Number(/^crunchysync:\/\/sync\/?\?n=(\d{13})$/.exec(url ?? '')?.[1] ?? NaN);
+  return Number.isFinite(n) && Math.abs(now - n) < SYNC_TTL_MS ? n : null;
+}

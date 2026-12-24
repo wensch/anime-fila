@@ -39,6 +39,7 @@ final class BackgroundSync {
 
     private WebView web;
     private String cfgJson;
+    private String home;
     /**
      * Código desta execução: só o nosso script o conhece. A ponte JavaScript fica visível para
      * qualquer script da página (inclusive de terceiros), então só aceita chamadas com este código.
@@ -48,6 +49,12 @@ final class BackgroundSync {
     private volatile boolean started = false;
     private boolean showedBusy = false;
     private boolean attempted = false;
+    /** Falhas de rede seguidas: a internet pode demorar um instante para voltar com a tela apagada. */
+    private static final int MAX_LOADS = 3;
+    private static final long RELOAD_MS = 3_000L;
+    private int loads = 0;
+    /** A página que abriu é a de erro do navegador, não a Crunchyroll. */
+    private boolean loadFailed = false;
 
     private BackgroundSync(Context ctx, boolean force, long timeoutMs, Runnable onFinish) {
         this.ctx = ctx.getApplicationContext();
@@ -114,7 +121,7 @@ final class BackgroundSync {
 
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                    if (request.isForMainFrame()) failNow("sem conexão com a Crunchyroll");
+                    if (request.isForMainFrame()) retryLoad();
                 }
 
                 @Override
@@ -123,17 +130,32 @@ final class BackgroundSync {
                     return !(h != null && (h.equals("crunchyroll.com") || h.endsWith(".crunchyroll.com")));
                 }
             });
-            web.loadUrl(base + "/");
+            home = base + "/";
+            load();
         } catch (Throwable t) {
             failNow("webview: " + t.getClass().getSimpleName());
         }
     }
 
+    private void load() {
+        if (done || web == null) return;
+        loads++;
+        loadFailed = false;
+        web.loadUrl(home);
+    }
+
+    private void retryLoad() {
+        if (done || started || loadFailed) return;
+        loadFailed = true;
+        if (loads < MAX_LOADS) main.postDelayed(this::load, RELOAD_MS);
+        else failNow(Battery.blocks(ctx) ? "economia de bateria" : "sem internet");
+    }
+
     /** Pronto quando a página carregou e não é a tela de verificação do Cloudflare. */
     private void checkReady() {
-        if (done || started || web == null) return;
+        if (done || started || loadFailed || web == null) return;
         web.evaluateJavascript("document.title", value -> {
-            if (done || started) return;
+            if (done || started || loadFailed) return;
             String title = value == null ? "" : value.toLowerCase();
             if (title.contains("just a moment") || title.contains("um momento")) {
                 main.postDelayed(this::checkReady, 1500);

@@ -17,6 +17,8 @@ export interface HomeWidgetPlugin {
   syncStatus(): Promise<SyncStatus>;
   /** Roda a atualização em segundo plano agora e devolve o resultado (para o Diagnóstico). */
   syncNow(): Promise<SyncStatus>;
+  /** Abre a pergunta do Android para funcionar fechado com a economia de bateria ligada. */
+  allowBackground(): Promise<void>;
   /** Esvazia os widgets (ao sair da conta). */
   clear(): Promise<void>;
 }

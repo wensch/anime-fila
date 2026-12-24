@@ -115,7 +115,19 @@ public class HomeWidgetPlugin extends Plugin {
         o.put("lastAttempt", SyncStore.lastAttempt(ctx));
         o.put("lastError", SyncStore.lastError(ctx));
         o.put("source", SyncStore.source(ctx));
+        o.put("allowed", Battery.allowed(ctx));
         return o;
+    }
+
+    /** Pede ao Android para funcionar fechado mesmo com a economia de bateria. */
+    @PluginMethod
+    public void allowBackground(PluginCall call) {
+        try {
+            Battery.ask(getActivity());
+            call.resolve();
+        } catch (RuntimeException e) {
+            call.reject("O Android não abriu a permissão.");
+        }
     }
 
     /** Esvazia os widgets (ao sair da conta). */

@@ -16,6 +16,8 @@ export interface RadarPlugin {
   status(): Promise<RadarStatus>;
   connect(opts: { token: string }): Promise<RadarStatus>;
   disconnect(): Promise<RadarStatus>;
+  /** Volta para onde a pessoa estava (o Radar, no navegador). */
+  goBack(): Promise<void>;
   /** Só envia se algo mudou desde a última vez; `force` manda de novo. */
   send(opts: { data: string; force?: boolean }): Promise<RadarStatus>;
 }

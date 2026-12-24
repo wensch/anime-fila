@@ -2,13 +2,21 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { App as CapApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { RADAR_CONNECT_URL, RADAR_DOUBTS_URL, parseRadarLink, radarData } from '../radar';
+import {
+  RADAR_CONNECT_URL,
+  RADAR_DOUBTS_URL,
+  parseRadarLink,
+  parseSyncLink,
+  radarData,
+} from '../radar';
 import { Radar, RadarStatus } from '../radar-plugin';
 import { plural, relativeTime } from '../text';
 import { DataStore } from './data.store';
 import { NoticeService } from './notice.service';
 
 const USED = 'radar-link-usado';
+const USED_SYNC = 'radar-busca-usada';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Ligação com o Radar de Animes: depois de conectado, o que foi visto vai para lá sozinho. */
 @Injectable({ providedIn: 'root' })
@@ -18,6 +26,8 @@ export class RadarState {
 
   readonly status = signal<RadarStatus | null>(null);
   readonly sending = signal(false);
+  /** Veio do botão do Radar: busca, envia e volta para lá. */
+  readonly fetching = signal(false);
   readonly connected = computed(() => this.status()?.connected === true);
   readonly summary = computed(() => {
     const s = this.status();
@@ -50,6 +60,8 @@ export class RadarState {
   }
 
   private async onLink(url: string | null | undefined): Promise<void> {
+    const asked = parseSyncLink(url);
+    if (asked !== null) return this.fetchAndReturn(asked);
     const token = parseRadarLink(url);
     // O Android entrega o mesmo link de novo ao reabrir o app, mesmo dias depois: cada um vale uma vez.
     if (token === null || localStorage.getItem(USED) === token) return;
@@ -61,6 +73,44 @@ export class RadarState {
     } catch {
       this.notice.show('Não consegui conectar ao Radar. Tente de novo.');
     }
+  }
+
+  /** O botão "Buscar da Crunchyroll" do Radar. Se algo falhar, fica no app, que mostra o motivo. */
+  private async fetchAndReturn(asked: number): Promise<void> {
+    if (this.fetching() || localStorage.getItem(USED_SYNC) === String(asked)) return;
+    localStorage.setItem(USED_SYNC, String(asked));
+    this.fetching.set(true);
+    try {
+      this.status.set(await Radar.status());
+      if (!this.connected() || !this.data.loggedIn()) {
+        this.notice.show(
+          this.connected()
+            ? 'Entre na Crunchyroll para buscar.'
+            : 'Conecte o app ao Radar primeiro.',
+        );
+        return;
+      }
+      // O app pode ter acabado de abrir e já estar buscando.
+      await this.idle(() => this.data.loading());
+      if (this.data.lastRefreshAt < asked) await this.data.refresh();
+      if (this.data.lastRefreshAt < asked) return; // o erro da Crunchyroll já está na tela
+      await this.idle(() => this.sending());
+      await this.sendNow();
+      const s = this.status();
+      if (!s?.connected || s.error) {
+        this.notice.show('Não consegui enviar ao Radar. Tente de novo.');
+        return;
+      }
+      await Radar.goBack();
+    } catch {
+      this.notice.show('Não consegui enviar ao Radar. Tente de novo.');
+    } finally {
+      this.fetching.set(false);
+    }
+  }
+
+  private async idle(busy: () => boolean): Promise<void> {
+    for (let i = 0; i < 300 && busy(); i++) await sleep(200);
   }
 
   private async send(data: string | null, force = false): Promise<void> {

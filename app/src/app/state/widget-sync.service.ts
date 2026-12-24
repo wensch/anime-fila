@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { DiagnosticsService } from '../diagnostics.service';
 import { HomeWidget } from '../home-widget';
@@ -34,6 +35,8 @@ export class WidgetSync {
   readonly sizeLabel = WIDGET_SIZE_LABEL;
   readonly configOpen = signal(false);
   readonly syncing = signal(false);
+  /** Falta liberar o app da economia de bateria (só aparece quando o Android confirma que falta). */
+  readonly needsBattery = signal(false);
 
   readonly carouselCard = computed(() => CAROUSEL_CARD[this.settings.widgetSize()]);
   readonly listThumb = computed(() => LIST_THUMB[this.settings.widgetSize()]);
@@ -50,6 +53,10 @@ export class WidgetSync {
   private lastKey = '';
 
   constructor() {
+    if (Capacitor.isNativePlatform()) {
+      void this.checkBattery();
+      void CapApp.addListener('resume', () => void this.checkBattery());
+    }
     // Manda a lista sempre que ela muda; esvazia ao sair da conta.
     effect(() => {
       if (!Capacitor.isNativePlatform()) return;
@@ -83,6 +90,22 @@ export class WidgetSync {
         .then((st) => this.diag.log(`widgets: ${describeSync(st)}`))
         .catch(() => (this.lastKey = ''));
     });
+  }
+
+  private async checkBattery(): Promise<void> {
+    try {
+      this.needsBattery.set((await HomeWidget.syncStatus()).allowed === false);
+    } catch {
+      // sem o plugin não há o que pedir
+    }
+  }
+
+  async allowBackground(): Promise<void> {
+    try {
+      await HomeWidget.allowBackground();
+    } catch {
+      this.diag.log('widgets: o Android não abriu a permissão de bateria');
+    }
   }
 
   setStyle(v: WidgetStyle): void {

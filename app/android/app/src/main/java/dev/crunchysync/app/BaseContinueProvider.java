@@ -30,6 +30,7 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
     private static final long RECEIVER_TIMEOUT_MS = 45_000L;
     /** Intervalo mínimo entre duas buscas manuais pelo botão do widget. */
     private static final long MIN_MANUAL_GAP_MS = 20_000L;
+    private static final long STALE_MS = 60 * 60_000L;
 
     /** Layout do estilo. */
     protected abstract int layoutId();
@@ -47,13 +48,14 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
     public void onReceive(Context ctx, Intent intent) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_REFRESH.equals(action)) {
-            // Botão de atualizar: busca agora, sem o app aberto.
-            final PendingResult pr = goAsync();
             // Toques em sequência não disparam várias buscas: ignora se a última começou há pouco.
-            if (System.currentTimeMillis() - SyncStore.lastAttempt(ctx) < MIN_MANUAL_GAP_MS) {
-                pr.finish();
+            if (System.currentTimeMillis() - SyncStore.lastAttempt(ctx) < MIN_MANUAL_GAP_MS) return;
+            // Botão de atualizar: busca agora, sem o app aberto.
+            if (RefreshJobService.runNow(ctx, true)) {
+                setBusy(ctx);
                 return;
             }
+            final PendingResult pr = goAsync();
             BackgroundSync.start(ctx, true, RECEIVER_TIMEOUT_MS, pr::finish);
             return;
         }
@@ -61,6 +63,10 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
             // O Android redesenha os widgets de tempos em tempos: aproveita para buscar dados novos.
             RefreshJobService.ensureScheduled(ctx);
             super.onReceive(ctx, intent);
+            // A atualização periódica costuma bastar; se ela não vem há mais de 1 hora, pede uma expressa.
+            // (O Android limita os trabalhos expressos por dia: não gasta a cota à toa.)
+            if (!SyncStore.isActive(ctx) || System.currentTimeMillis() - SyncStore.lastOk(ctx) < STALE_MS) return;
+            if (RefreshJobService.runNow(ctx, false)) return;
             final PendingResult pr = goAsync();
             BackgroundSync.start(ctx, false, RECEIVER_TIMEOUT_MS, pr::finish);
             return;
@@ -137,7 +143,7 @@ public abstract class BaseContinueProvider extends AppWidgetProvider {
     private static String updatedLabel(Context ctx) {
         if ("session".equals(SyncStore.status(ctx))) return "Entre de novo no app";
         String err = SyncStore.lastError(ctx);
-        if (!err.isEmpty() && SyncStore.lastAttempt(ctx) > SyncStore.lastOk(ctx)) return "Falhou: " + err;
+        if (!err.isEmpty() && SyncStore.lastAttempt(ctx) > SyncStore.lastOk(ctx)) return "Não atualizou: " + err;
         long at = WidgetData.savedAt(ctx);
         return at <= 0 ? "" : "Atualizado " + WidgetData.relative(at, System.currentTimeMillis());
     }

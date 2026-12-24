@@ -255,6 +255,15 @@
   </button>
 }
 
+@if (radar.fetching()) {
+  <div
+    role="status"
+    class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-xl border border-orange-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 shadow-lg"
+  >
+    Buscando o que você assistiu… Você volta ao Radar em seguida.
+  </div>
+}
+
 @if (notice.text(); as msg) {
   <div
     role="status"

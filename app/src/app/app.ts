@@ -4,6 +4,7 @@ import { DataStore } from './state/data.store';
 import { HistoryState } from './state/history.state';
 import { NavService } from './state/nav.service';
 import { NoticeService } from './state/notice.service';
+import { RadarState } from './state/radar.state';
 import { RemovalService } from './state/removal.service';
 import { WidgetSync } from './state/widget-sync.service';
 import { DiagnosticsPanel } from './ui/diagnostics-panel';
@@ -38,6 +39,7 @@ export class App {
   protected readonly update = inject(UpdateService);
   protected readonly history = inject(HistoryState);
   protected readonly removal = inject(RemovalService);
+  protected readonly radar = inject(RadarState);
   // Só precisa existir: envia a lista aos widgets da tela inicial sempre que ela muda.
   private readonly widgets = inject(WidgetSync);
 

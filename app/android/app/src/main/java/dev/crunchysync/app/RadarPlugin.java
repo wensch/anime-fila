@@ -43,6 +43,15 @@ public class RadarPlugin extends Plugin {
         reply(call);
     }
 
+    /** Volta para onde a pessoa estava (o Radar, no navegador). */
+    @PluginMethod
+    public void goBack(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            getActivity().moveTaskToBack(true);
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void send(final PluginCall call) {
         final Context ctx = getContext().getApplicationContext();

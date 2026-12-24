@@ -95,6 +95,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Mantém a atualização periódica dos widgets agendada depois de reiniciar o celular. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Para perguntar se o app pode funcionar fechado com a economia de bateria ligada. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Necessária para o app abrir o instalador do próprio APK de atualização. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

@@ -102,17 +102,18 @@ describe('describeSync', () => {
       lastAttempt: now - 60_000,
       lastError: 'sem conexão',
       source: 'watchlist',
+      allowed: false,
     };
     expect(describeSync(s, now)).toBe(
-      'fonte: lista da Crunchyroll; última atualização: há 5 min; última tentativa: há 1 min; erro: sem conexão',
+      'fonte: lista da Crunchyroll; última atualização: há 5 min; última tentativa: há 1 min; erro: sem conexão; liberado da economia de bateria: não',
     );
     expect(
       describeSync(
-        { configured: false, lastOk: 0, lastAttempt: 0, lastError: '', source: '' },
+        { configured: false, lastOk: 0, lastAttempt: 0, lastError: '', source: '', allowed: true },
         now,
       ),
     ).toBe(
-      'fonte: ainda sem busca; última atualização: nunca; última tentativa: nunca; erro: nenhum',
+      'fonte: ainda sem busca; última atualização: nunca; última tentativa: nunca; erro: nenhum; liberado da economia de bateria: sim',
     );
   });
 });

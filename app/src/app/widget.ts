@@ -123,6 +123,8 @@ export interface SyncStatus {
   lastError: string;
   /** "watchlist" (lista da Crunchyroll), "history" (montada do histórico) ou "". */
   source: string;
+  /** Liberado da economia de bateria (sem isso, o Android corta a internet com o app fechado). */
+  allowed: boolean;
 }
 
 /** Frase para o Diagnóstico. */
@@ -134,5 +136,5 @@ export function describeSync(s: SyncStatus, now = Date.now()): string {
       : s.source === 'history'
         ? 'histórico (plano B)'
         : 'ainda sem busca';
-  return `fonte: ${source}; última atualização: ${ago(s.lastOk)}; última tentativa: ${ago(s.lastAttempt)}; erro: ${s.lastError || 'nenhum'}`;
+  return `fonte: ${source}; última atualização: ${ago(s.lastOk)}; última tentativa: ${ago(s.lastAttempt)}; erro: ${s.lastError || 'nenhum'}; liberado da economia de bateria: ${s.allowed ? 'sim' : 'não'}`;
 }

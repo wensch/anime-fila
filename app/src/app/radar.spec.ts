@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Episode } from './models';
-import { RADAR_MAX, parseRadarLink, radarData, radarRows } from './radar';
+import { RADAR_MAX, parseRadarLink, parseSyncLink, radarData, radarRows } from './radar';
 
 const ep = (p: Partial<Episode>): Episode => ({
   episodeId: 'E1',
@@ -65,5 +65,16 @@ describe('parseRadarLink', () => {
     expect(parseRadarLink(`crunchysync://radar?t=${code}&x=1`)).toBeNull();
     expect(parseRadarLink('crunchysync://radar?t=curto')).toBeNull();
     expect(parseRadarLink(null)).toBeNull();
+  });
+});
+
+describe('parseSyncLink', () => {
+  const now = 1_798_076_000_000;
+  it('aceita só um pedido recente do botão do Radar', () => {
+    expect(parseSyncLink(`crunchysync://sync?n=${now - 5_000}`, now)).toBe(now - 5_000);
+    expect(parseSyncLink(`crunchysync://sync?n=${now - 10 * 60_000}`, now)).toBeNull();
+    expect(parseSyncLink('crunchysync://sync', now)).toBeNull();
+    expect(parseSyncLink('crunchysync://series/G1', now)).toBeNull();
+    expect(parseSyncLink(null, now)).toBeNull();
   });
 });

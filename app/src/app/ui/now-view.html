@@ -232,6 +232,21 @@
   </p>
 }
 
+@if (w.needsBattery()) {
+  <section
+    class="mt-6 rounded-xl border border-orange-900 bg-zinc-900 p-3"
+    aria-labelledby="battery-title"
+  >
+    <h2 id="battery-title" class="text-base font-semibold">Atualizar com o app fechado</h2>
+    <p class="mt-1 text-sm text-zinc-300">
+      A economia de bateria do celular corta a internet do CrunchySync quando ele está fechado.
+      Libere o app para os widgets{{ radar.connected() ? ' e o Radar' : '' }} se atualizarem
+      sozinhos.
+    </p>
+    <button type="button" class="btn-primary mt-3" (click)="w.allowBackground()">Liberar</button>
+  </section>
+}
+
 @if (radar.status(); as r) {
   <section
     class="mt-6 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
