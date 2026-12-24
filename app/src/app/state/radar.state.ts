@@ -48,7 +48,7 @@ export class RadarState {
     void CapApp.addListener('appUrlOpen', (e) => void this.onLink(e.url));
     void CapApp.getLaunchUrl().then((r) => void this.onLink(r?.url));
     // Voltou para o app: o segundo plano pode ter enviado nesse meio-tempo.
-    void CapApp.addListener('resume', () => void Radar.status().then((s) => this.status.set(s)));
+    void CapApp.addListener('resume', () => void this.onResume());
     // Saiu da conta da Crunchyroll: outra conta não pode mexer na mesma lista.
     this.data.on('logout', () => void this.disconnect());
     // A cada histórico novo. O Android não reenvia se nada mudou.
@@ -57,6 +57,17 @@ export class RadarState {
       const data = radarData(this.data.episodes());
       untracked(() => void this.send(data)); // o andamento do envio não pode disparar outro envio
     });
+  }
+
+  private async onResume(): Promise<void> {
+    try {
+      this.status.set(await Radar.status());
+      // Pode estar voltando de resolver as dúvidas no site: confere quantas sobraram.
+      if (this.status()?.doubts && this.data.loaded())
+        await this.send(radarData(this.data.episodes()));
+    } catch {
+      // sem plugin: a próxima atualização confere
+    }
   }
 
   private async onLink(url: string | null | undefined): Promise<void> {

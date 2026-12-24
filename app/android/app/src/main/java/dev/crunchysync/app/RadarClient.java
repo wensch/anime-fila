@@ -69,7 +69,8 @@ final class RadarClient {
         String token = p.getString("token", null);
         if (token == null || data == null || data.isEmpty()) return;
         String mark = data.length() + ":" + data.hashCode();
-        if (!force && mark.equals(p.getString("mark", ""))) return;
+        // Com dúvidas abertas, pergunta de novo: a pessoa pode ter resolvido no site, e o número daqui ficaria velho.
+        if (!force && mark.equals(p.getString("mark", "")) && p.getInt("doubts", 0) == 0) return;
         try {
             int changed = 0;
             int before = Integer.MAX_VALUE;
