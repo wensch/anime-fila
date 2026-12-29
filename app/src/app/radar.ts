@@ -2,9 +2,9 @@ import { isWatched } from './history';
 import { Episode } from './models';
 
 /** O catálogo de animes que recebe o que foi visto (repositório addiction-catalog). */
-export const RADAR_CONNECT_URL = 'https://catalogo.mawen.app/conectar-app';
+export const RADAR_CONNECT_URL = 'https://isekanto.mawen.app/conectar-app';
 /** Onde a pessoa resolve as séries que o Radar não reconheceu. */
-export const RADAR_DOUBTS_URL = 'https://catalogo.mawen.app/importar';
+export const RADAR_DOUBTS_URL = 'https://isekanto.mawen.app/importar';
 /** Limite de temporadas por envio: as mais recentes bastam, o resto já foi. */
 export const RADAR_MAX = 400;
 

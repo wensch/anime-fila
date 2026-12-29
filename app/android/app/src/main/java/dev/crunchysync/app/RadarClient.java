@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class RadarClient {
     /** Endereço fixo: o código do aparelho nunca vai para outro lugar. */
-    private static final String URL_RADAR = "https://catalogo.mawen.app/api/crunchy";
+    private static final String URL_RADAR = "https://isekanto.mawen.app/api/crunchy";
     private static final String PREFS = "crunchysync_radar";
     private static final int MAX_ROUNDS = 12;
 
@@ -89,7 +89,7 @@ final class RadarClient {
                     .putInt("changed", changed).putInt("doubts", r.optInt("doubts", 0)).putString("error", "").apply();
         } catch (Refused e) {
             if (token.equals(p.getString("token", null))) {
-                p.edit().remove("token").putString("error", "O Radar não reconhece mais este aparelho. Conecte de novo.").apply();
+                p.edit().remove("token").putString("error", "O Isekanto não reconhece mais este aparelho. Conecte de novo.").apply();
             }
         } catch (Exception e) {
             p.edit().putString("error", "A conexão caiu no meio do envio. O app continua de onde parou, sozinho.").apply();

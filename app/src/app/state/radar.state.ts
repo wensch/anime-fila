@@ -80,9 +80,9 @@ export class RadarState {
     try {
       this.status.set(await Radar.connect({ token }));
       void Browser.close().catch(() => undefined);
-      this.notice.show('Radar de Animes conectado.');
+      this.notice.show('Isekanto conectado.');
     } catch {
-      this.notice.show('Não consegui conectar ao Radar. Tente de novo.');
+      this.notice.show('Não consegui conectar ao Isekanto. Tente de novo.');
     }
   }
 
@@ -97,7 +97,7 @@ export class RadarState {
         this.notice.show(
           this.connected()
             ? 'Entre na Crunchyroll para buscar.'
-            : 'Conecte o app ao Radar primeiro.',
+            : 'Conecte o app ao Isekanto primeiro.',
         );
         return;
       }
@@ -109,12 +109,12 @@ export class RadarState {
       await this.sendNow();
       const s = this.status();
       if (!s?.connected || s.error) {
-        this.notice.show('Não consegui enviar ao Radar. Tente de novo.');
+        this.notice.show('Não consegui enviar ao Isekanto. Tente de novo.');
         return;
       }
       await Radar.goBack();
     } catch {
-      this.notice.show('Não consegui enviar ao Radar. Tente de novo.');
+      this.notice.show('Não consegui enviar ao Isekanto. Tente de novo.');
     } finally {
       this.fetching.set(false);
     }
@@ -143,7 +143,7 @@ export class RadarState {
     try {
       await Browser.open({ url });
     } catch {
-      this.notice.show('Não consegui abrir o Radar no navegador.');
+      this.notice.show('Não consegui abrir o Isekanto no navegador.');
     }
   }
   connect(): Promise<void> {
