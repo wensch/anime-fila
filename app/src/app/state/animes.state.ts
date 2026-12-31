@@ -133,14 +133,14 @@ export class AnimesState {
     await copyText(this.notice, text);
   }
 
-  /** O ano que o botão "Copiar o ano" leva. */
-  readonly year = recapYear();
+  /** Os anos que os botões "Copiar o ano" levam: o da retrospectiva e o anterior, para comparar. */
+  readonly years = [recapYear(), recapYear() - 1];
 
   /** Copia o ano inteiro: cada episódio visto, com dia, hora e o que ficou pela metade. */
-  async copyYear(): Promise<void> {
-    const out = buildYearText(this.data.episodes(), this.year, this.data.coverageFrom());
+  async copyYear(year: number): Promise<void> {
+    const out = buildYearText(this.data.episodes(), year, this.data.coverageFrom());
     if (out.episodes === 0) {
-      this.notice.show(`Nada assistido em ${this.year} no histórico que o app conhece.`);
+      this.notice.show(`Nada assistido em ${year} no histórico que o app conhece.`);
       return;
     }
     await copyText(this.notice, out.text);

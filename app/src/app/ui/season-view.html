@@ -81,9 +81,11 @@
         </button>
       }
     </div>
-    <button type="button" class="btn mt-2 w-full" (click)="a.copyYear()">
-      Copiar {{ a.year }} inteiro, com episódios e horários
-    </button>
+    @for (y of a.years; track y) {
+      <button type="button" class="btn mt-2 w-full" (click)="a.copyYear(y)">
+        Copiar {{ y }} inteiro, com episódios e horários
+      </button>
+    }
   }
 
   <div class="mt-2 flex items-center justify-between gap-2">
