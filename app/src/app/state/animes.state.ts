@@ -14,6 +14,7 @@ import {
 import { buildAnimeListHtml, pdfFileName } from '../pdf';
 import { buildAnimeListText } from '../list-text';
 import { plural } from '../text';
+import { buildYearText, recapYear } from '../year-text';
 import { DataStore } from './data.store';
 import { copyText } from './copy-text';
 import { NoticeService } from './notice.service';
@@ -130,6 +131,19 @@ export class AnimesState {
       generatedAt: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
     });
     await copyText(this.notice, text);
+  }
+
+  /** O ano que o botão "Copiar o ano" leva. */
+  readonly year = recapYear();
+
+  /** Copia o ano inteiro: cada episódio visto, com dia, hora e o que ficou pela metade. */
+  async copyYear(): Promise<void> {
+    const out = buildYearText(this.data.episodes(), this.year, this.data.coverageFrom());
+    if (out.episodes === 0) {
+      this.notice.show(`Nada assistido em ${this.year} no histórico que o app conhece.`);
+      return;
+    }
+    await copyText(this.notice, out.text);
   }
 
   /**
