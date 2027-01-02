@@ -15,6 +15,10 @@ import { NoticeService } from './notice.service';
 const DIR = 'recap';
 /** As capas que não chegarem nesse tempo viram o nome do anime. */
 const COVERS_TIMEOUT_MS = 15_000;
+/** Capas na fila da tela de espera. */
+const WAIT_COVERS = 12;
+/** Tempo para o ano terminar de encher. */
+const FILL_MS = 700;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
@@ -32,6 +36,14 @@ export class RecapState {
   /** Dezembro e janeiro: o convite fica em destaque na tela Agora. */
   readonly inSeason = [11, 0].includes(new Date().getMonth());
   readonly preparing = signal(false);
+  /** O que a tela de espera mostra: a etapa, o número que cresce e quanto já foi (0..1). */
+  readonly stage = signal('');
+  readonly count = signal('');
+  readonly progress = signal(0);
+  /** Capas que já dá para mostrar enquanto espera (muda por dentro; a tela lê a cada quadro). */
+  waitCovers: CanvasImageSource[] = [];
+  /** O recap acabou de sair da espera: a capa continua dela, sem repetir a entrada. */
+  fromLoading = false;
   readonly sharing = signal(false);
   readonly slides = signal<Slide[]>([]);
   readonly index = signal(0);
@@ -58,14 +70,31 @@ export class RecapState {
   async open(): Promise<void> {
     if (this.preparing()) return;
     const run = ++this.run;
+    this.stage.set('Abrindo o seu histórico');
+    this.count.set('');
+    this.progress.set(0);
+    this.waitCovers = [];
+    await this.loadFonts(); // a própria espera já usa as fontes do recap
+    if (run !== this.run) return;
     this.preparing.set(true);
+    void this.loadWaitCovers(run);
     try {
       // Uma busca que já estava rodando pode ser a curta ("Carregar até"): espera e faz a completa.
       while (this.data.loading()) await sleep(150);
       if (run !== this.run) return;
-      if (this.capped === null) this.capped = await this.data.refresh(FULL_SCAN_LIMIT);
+      if (this.capped === null)
+        this.capped = await this.data.refresh(FULL_SCAN_LIMIT, (n) => {
+          if (run !== this.run) return;
+          this.stage.set('Lendo o seu histórico');
+          this.count.set(`${n.toLocaleString('pt-BR')} ${n === 1 ? 'episódio' : 'episódios'}`);
+          // O total só se sabe no fim: enche rápido no começo e cada vez mais devagar.
+          this.progress.set(0.65 * (1 - Math.exp(-n / 600)));
+        });
       if (run !== this.run) return;
       const offline = this.capped === null;
+      this.stage.set('Descobrindo os gêneros');
+      this.count.set('');
+      this.progress.set(0.7);
       await Promise.race([this.data.catalogReady, sleep(COVERS_TIMEOUT_MS)]);
       const recap = buildRecap(
         this.data.episodes(),
@@ -84,13 +113,17 @@ export class RecapState {
         );
         return;
       }
-      await Promise.all([this.loadFonts(), this.loadImages(recap)]);
+      await this.loadImages(recap, run);
+      if (run !== this.run) return;
+      this.progress.set(1);
+      await sleep(FILL_MS); // o ano termina de encher antes de virar a capa
       if (run !== this.run) return;
       this.diag.log(
         `recap ${recap.year}: ${recap.series.length} animes, ${recap.episodes} episódios, ${this.images.size} capas, completo: ${recap.partialFrom === null ? 'sim' : 'não'}`,
       );
       if (offline) this.notice.show('Sem conexão: o recap usa o que já estava guardado aqui.');
       this.index.set(0);
+      this.fromLoading = true;
       this.slides.set(slides);
     } catch (e) {
       this.diag.log(`recap: falhou (${(e as Error).message})`);
@@ -109,6 +142,7 @@ export class RecapState {
   }
 
   go(step: 1 | -1): void {
+    this.fromLoading = false;
     const last = this.slides().length - 1;
     this.index.update((i) => Math.max(0, Math.min(last, i + step)));
   }
@@ -166,13 +200,35 @@ export class RecapState {
     );
   }
 
-  private async loadImages(recap: Recap): Promise<void> {
+  /** As capas dos últimos animes vistos, as já salvas no aparelho, para a tela de espera. */
+  private async loadWaitCovers(run: number): Promise<void> {
+    const local = this.covers.local();
+    const ids = this.data.allSeries().map((s) => s.seriesId);
+    for (const id of ids.filter((x) => local[keyOf(x)]).slice(0, WAIT_COVERS)) {
+      const img = await this.loadImage(id, '').catch(() => null);
+      if (run !== this.run) return;
+      if (img) this.waitCovers.push(img);
+    }
+  }
+
+  private async loadImages(recap: Recap, run: number): Promise<void> {
     const images = new Map<string, CanvasImageSource>();
     const queue = recap.series.slice(0, MURAL_COVERS).filter((s) => s.coverUrl);
+    const total = queue.length;
+    let done = 0;
     const worker = async () => {
       for (let s = queue.shift(); s; s = queue.shift()) {
         const img = await this.loadImage(s.seriesId, s.coverUrl!).catch(() => null);
-        if (img) images.set(s.seriesId, img);
+        if (run !== this.run) return;
+        done++;
+        this.stage.set('Separando as capas');
+        this.count.set(`${done} de ${total}`);
+        this.progress.set(0.7 + (0.25 * done) / total);
+        if (!img) continue;
+        images.set(s.seriesId, img);
+        // Primeira vez no app: nenhuma capa estava salva, então a fila vai se formando agora.
+        if (this.waitCovers.length < WAIT_COVERS && !this.covers.local()[keyOf(s.seriesId)])
+          this.waitCovers.push(img);
       }
     };
     await Promise.race([

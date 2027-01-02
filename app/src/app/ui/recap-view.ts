@@ -1,6 +1,6 @@
 import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { DialogFocus } from '../dialog-focus';
-import { SLIDE_H, SLIDE_W } from '../recap-slides';
+import { COVER_FROM_LOADING_S, drawLoading, SLIDE_H, SLIDE_W } from '../recap-slides';
 import { RecapState } from '../state/recap.state';
 
 /** A entrada de cada tela e o deslizar do mural terminam dentro deste tempo (s). */
@@ -23,10 +23,11 @@ export class RecapView {
     effect((onCleanup) => {
       const slide = this.r.current();
       const ctx = this.canvas()?.nativeElement.getContext('2d');
-      if (!slide || !ctx) return;
+      if (!ctx) return;
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!slide) return this.animateLoading(ctx, still, onCleanup);
       if (still) return slide.draw(ctx, Infinity, this.r.coverOf);
-      const start = performance.now();
+      const start = performance.now() - (this.r.fromLoading ? COVER_FROM_LOADING_S * 1000 : 0);
       let frame = 0;
       const tick = (now: number) => {
         const t = Math.max(0, now - start) / 1000;
@@ -38,8 +39,36 @@ export class RecapView {
     });
   }
 
+  /** A espera: lê o andamento a cada quadro e persegue o nível real, sem saltos. */
+  private animateLoading(
+    ctx: CanvasRenderingContext2D,
+    still: boolean,
+    onCleanup: (fn: () => void) => void,
+  ): void {
+    const start = performance.now();
+    let last = start;
+    let level = 0;
+    let frame = 0;
+    const tick = (now: number) => {
+      const target = this.r.progress();
+      const dt = Math.max(0, now - last) / 1000;
+      last = now;
+      level = still ? target : target - (target - level) * Math.exp(-dt * 7);
+      drawLoading(ctx, still ? 0 : Math.max(0, now - start) / 1000, {
+        year: this.r.year,
+        progress: level > 0.995 ? 1 : level,
+        stage: this.r.stage(),
+        count: this.r.count(),
+        covers: this.r.waitCovers,
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    onCleanup(() => cancelAnimationFrame(frame));
+  }
+
   protected onKey(e: KeyboardEvent): void {
-    if (this.r.slides().length === 0) return;
+    if (!this.r.active()) return;
     if (e.key === 'ArrowRight') this.r.go(1);
     else if (e.key === 'ArrowLeft') this.r.go(-1);
     else if (e.key === 'Escape') this.r.close();

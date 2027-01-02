@@ -174,13 +174,17 @@ export class DataStore {
   /**
    * Busca o histórico e junta ao guardado. Devolve se a Crunchyroll pode ter mais do que entregou
    * (null = a busca falhou). `max` só vale para esta busca; o padrão é a opção "Carregar até".
+   * `onProgress` recebe quantos episódios já foram lidos.
    */
-  async refresh(max = this.settings.maxEpisodes()): Promise<boolean | null> {
+  async refresh(
+    max = this.settings.maxEpisodes(),
+    onProgress?: (episodes: number) => void,
+  ): Promise<boolean | null> {
     const epoch = this.authEpoch;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const scan = await this.cr.scanHistory(max);
+      const scan = await this.cr.scanHistory(max, onProgress);
       if (epoch !== this.authEpoch) return null; // saiu da conta durante a carga
       // O que saiu da janela da API continua guardado no aparelho (histórico acumulado).
       if (scan.episodes.length === 0 && this.episodes().length > 0) {
