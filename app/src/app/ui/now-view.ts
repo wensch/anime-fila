@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
+import { famousFirst } from '../famous';
 import { SettingsService } from '../settings.service';
 import { DataStore } from '../state/data.store';
 import { MoveState } from '../state/move.state';
@@ -11,11 +12,12 @@ import { RecapState } from '../state/recap.state';
 import { WatchingState } from '../state/watching.state';
 import { WidgetSync } from '../state/widget-sync.service';
 import { relativeTime } from '../text';
+import { IsekantoTruck } from './isekanto-truck';
 
 /** Agora: "Continuar assistindo" (a mesma lista dos widgets), com o estilo e o tamanho escolhidos. */
 @Component({
   selector: 'app-now-view',
-  imports: [DatePipe, NgTemplateOutlet],
+  imports: [DatePipe, IsekantoTruck, NgTemplateOutlet],
   templateUrl: './now-view.html',
 })
 export class NowView {
@@ -29,6 +31,40 @@ export class NowView {
   protected readonly move = inject(MoveState);
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
+
+  /** Os animes que ilustram os banners: entre os que a pessoa já viu e têm capa, os mais famosos. */
+  private readonly stars = computed(() =>
+    famousFirst(this.data.allSeries().filter((s) => this.data.coverSrc(s) !== null)).slice(0, 6),
+  );
+  /** Os três do widget desenhado no banner, com o último episódio visto. */
+  protected readonly samples = computed(() =>
+    this.stars()
+      .slice(0, 3)
+      .map((s) => ({
+        ...s,
+        episode: this.data.episodes().find((e) => e.seriesId === s.seriesId)?.episodeNumber ?? null,
+      })),
+  );
+  /** O relógio da tela inicial desenhada no mesmo banner. */
+  protected readonly clock = {
+    time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    day: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }),
+  };
+  /** Capa que não carregou: some, em vez do ícone de imagem quebrada. */
+  protected hide(e: Event): void {
+    (e.target as HTMLElement).style.visibility = 'hidden';
+  }
+  /** As capas que o caminhão do Isekanto leva no teto: outras três, ou as mesmas se não houver. */
+  protected readonly cargo = computed(() => {
+    const stars = this.stars();
+    const three = stars.length === 6 ? stars.slice(3) : stars.slice(0, 3);
+    return three.map((s) => this.data.coverSrc(s)).filter((src) => src !== null);
+  });
+  protected readonly cargoShape = [
+    'w-[56%] rotate-3',
+    'w-[66%] -rotate-2 translate-x-1',
+    'w-[74%] -rotate-6 -mb-1',
+  ];
 
   protected openEpisode(episodeId: string): Promise<void> {
     return openEpisode(this.notice, episodeId);
