@@ -284,44 +284,148 @@
 
 @if (w.needsBattery()) {
   <section
-    class="mt-6 rounded-xl border border-orange-900 bg-zinc-900 p-3"
+    class="relative mt-6 flex min-h-56 overflow-hidden rounded-2xl bg-[#1f3a5f]"
     aria-labelledby="battery-title"
   >
-    <h2 id="battery-title" class="text-base font-semibold">Atualizar com o app fechado</h2>
-    <p class="mt-1 text-sm text-zinc-300">
-      A economia de bateria do celular corta a internet do CrunchySync quando ele está fechado.
-      Libere o app para os widgets{{ radar.connected() ? ' e o Isekanto' : '' }} se atualizarem
-      sozinhos.
-    </p>
-    <button type="button" class="btn-primary mt-3" (click)="w.allowBackground()">Liberar</button>
+    <div class="flex min-w-0 flex-1 flex-col items-start p-4 pr-2">
+      <h2 id="battery-title" class="text-balance text-xl font-bold leading-tight text-white">
+        Widgets sempre em dia
+      </h2>
+      <p class="mb-4 mt-2 text-sm leading-snug text-blue-100">
+        O celular corta a internet do app fechado. Libere para o próximo episódio aparecer sozinho
+        na tela inicial{{ radar.connected() ? ' e a lista do Isekanto se atualizar' : '' }}.
+      </p>
+      <button
+        type="button"
+        class="mt-auto inline-flex min-h-12 items-center rounded-xl bg-white px-4 text-sm font-semibold text-[#1b2c47]"
+        (click)="w.allowBackground()"
+      >
+        Liberar
+      </button>
+    </div>
+    <!-- Um celular com o widget de verdade: o próximo episódio da pessoa. -->
+    <div class="relative w-[42%] max-w-52 shrink-0" aria-hidden="true">
+      <div
+        class="absolute inset-x-0 -bottom-4 top-5 mr-4 rounded-t-[1.75rem] border-4 border-b-0 border-[#0c1624] bg-[#4f86c6] px-2 pt-2"
+      >
+        <div class="mx-auto h-1.5 w-8 rounded-full bg-[#0c1624]"></div>
+        <div class="mt-3 overflow-hidden rounded-xl bg-zinc-900">
+          <div class="aspect-video bg-zinc-800">
+            @if (sample(); as s) {
+              @if (data.continueSrc(s); as src) {
+                <img
+                  [src]="src"
+                  alt=""
+                  decoding="async"
+                  class="h-full w-full object-cover"
+                  (error)="hide($event)"
+                />
+              }
+            }
+          </div>
+          @if (sample(); as s) {
+            <div class="px-2 py-1.5">
+              <p class="truncate text-[11px] font-semibold text-white">{{ s.title }}</p>
+              @if (s.episode !== null) {
+                <p class="text-[10px] text-zinc-300">Ep. {{ s.episode }}</p>
+              }
+            </div>
+          }
+        </div>
+        <div class="mt-3 grid grid-cols-4 gap-1.5">
+          <div class="aspect-square rounded-lg bg-[#ffd84d]"></div>
+          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
+          <div class="aspect-square rounded-lg bg-[#e5482d]"></div>
+          <div class="aspect-square rounded-lg bg-[#1f3a5f]"></div>
+          <div class="aspect-square rounded-lg bg-[#1f3a5f]"></div>
+          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
+          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
+          <div class="aspect-square rounded-lg bg-[#ffd84d]"></div>
+        </div>
+      </div>
+    </div>
   </section>
 }
 
 @if (radar.status(); as r) {
-  <section
-    class="mt-6 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
-    aria-labelledby="radar-title"
-  >
-    <h2 id="radar-title" class="text-base font-semibold">Isekanto</h2>
-    <p class="mt-1 text-sm text-zinc-300" role="status">{{ radar.summary() }}</p>
-    <div class="mt-3 flex flex-wrap gap-2">
-      @if (!r.connected) {
-        <button type="button" class="btn-primary" (click)="radar.connect()">
+  @if (!r.connected) {
+    <section
+      class="relative mt-6 flex min-h-60 overflow-hidden rounded-2xl bg-[#3b1f6b]"
+      aria-labelledby="radar-title"
+    >
+      <div class="flex min-w-0 flex-1 flex-col items-start p-4 pr-2">
+        <h2 id="radar-title" class="text-balance text-xl font-bold leading-tight text-white">
+          Sua lista de animes se atualiza sozinha
+        </h2>
+        <p class="mb-4 mt-2 text-sm leading-snug text-violet-100" role="status">
+          {{
+            r.error ||
+              'Você termina na Crunchyroll, e o Isekanto marca como visto. No MyAnimeList também.'
+          }}
+        </p>
+        <button
+          type="button"
+          class="mt-auto inline-flex min-h-12 items-center rounded-xl bg-[#ffd84d] px-4 text-left text-sm font-semibold text-[#1b1a1f]"
+          (click)="radar.connect()"
+        >
           Conectar ao Isekanto
         </button>
-      } @else {
+      </div>
+      <!-- O caminhão do Isekanto leva no teto os animes que a pessoa está vendo. -->
+      <div
+        class="flex w-[37%] max-w-40 shrink-0 flex-col items-center justify-end pb-4 pr-4 pt-4"
+        aria-hidden="true"
+      >
+        @for (src of cargo(); track src; let i = $index) {
+          <img
+            [src]="src"
+            alt=""
+            decoding="async"
+            class="aspect-video rounded-md object-cover ring-2 ring-[#3b1f6b]"
+            [class]="cargoShape[i]"
+            (error)="hide($event)"
+          />
+        }
+        <app-isekanto-truck class="aspect-square w-[88%]" />
+      </div>
+    </section>
+  } @else {
+    <section class="mt-6 rounded-2xl bg-[#3b1f6b] p-4" aria-labelledby="radar-title">
+      <div class="flex items-center gap-3">
+        <app-isekanto-truck class="h-12 w-12 shrink-0" />
+        <div class="min-w-0">
+          <h2 id="radar-title" class="text-base font-bold text-white">Isekanto</h2>
+          <p class="text-sm leading-snug text-violet-100" role="status">{{ radar.summary() }}</p>
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
         @if (r.doubts > 0) {
-          <button type="button" class="btn-primary" (click)="radar.openDoubts()">
+          <button
+            type="button"
+            class="inline-flex min-h-12 items-center rounded-xl bg-[#ffd84d] px-4 text-sm font-semibold text-[#1b1a1f]"
+            (click)="radar.openDoubts()"
+          >
             Resolver {{ r.doubts }} no Isekanto
           </button>
         }
-        <button type="button" class="btn" [disabled]="radar.sending()" (click)="radar.sendNow()">
+        <button
+          type="button"
+          class="inline-flex min-h-12 items-center rounded-xl bg-white/15 px-4 text-sm font-medium text-white disabled:opacity-50"
+          [disabled]="radar.sending()"
+          (click)="radar.sendNow()"
+        >
           Enviar agora
         </button>
-        <button type="button" class="btn" (click)="radar.disconnect()">Desconectar</button>
-      }
-    </div>
-  </section>
+        <button
+          type="button"
+          class="inline-flex min-h-12 items-center rounded-xl px-3 text-sm font-medium text-violet-100"
+          (click)="radar.disconnect()"
+        >
+          Desconectar
+        </button>
+      </div>
+    </section>
+  }
 }
 
 @if (watching.items().length > 0) {

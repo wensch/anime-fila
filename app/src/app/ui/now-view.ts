@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { SettingsService } from '../settings.service';
 import { DataStore } from '../state/data.store';
 import { MoveState } from '../state/move.state';
@@ -11,11 +11,12 @@ import { RecapState } from '../state/recap.state';
 import { WatchingState } from '../state/watching.state';
 import { WidgetSync } from '../state/widget-sync.service';
 import { relativeTime } from '../text';
+import { IsekantoTruck } from './isekanto-truck';
 
 /** Agora: "Continuar assistindo" (a mesma lista dos widgets), com o estilo e o tamanho escolhidos. */
 @Component({
   selector: 'app-now-view',
-  imports: [DatePipe, NgTemplateOutlet],
+  imports: [DatePipe, IsekantoTruck, NgTemplateOutlet],
   templateUrl: './now-view.html',
 })
 export class NowView {
@@ -29,6 +30,41 @@ export class NowView {
   protected readonly move = inject(MoveState);
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
+
+  /** O anime do widget desenhado no banner: o próximo da fila ou, sem fila, o último visto. */
+  protected readonly sample = computed(() => {
+    const c = this.w.items()[0];
+    if (c)
+      return {
+        seriesId: c.seriesId,
+        coverUrl: c.coverUrl,
+        title: c.seriesTitle,
+        episode: c.episodeNumber,
+      };
+    const i = this.watching.items()[0];
+    return i
+      ? { seriesId: i.seriesId, coverUrl: i.coverUrl, title: i.title, episode: i.lastEpisode }
+      : null;
+  });
+  /** Capa que não carregou: some, em vez do ícone de imagem quebrada. */
+  protected hide(e: Event): void {
+    (e.target as HTMLElement).style.visibility = 'hidden';
+  }
+  /** As capas que o caminhão do Isekanto leva no teto, da de cima para a de baixo. */
+  protected readonly cargo = computed(() => [
+    ...new Set(
+      this.watching
+        .items()
+        .map((i) => this.data.coverSrc(i))
+        .filter((src) => src !== null)
+        .slice(0, 3),
+    ),
+  ]);
+  protected readonly cargoShape = [
+    'w-[56%] rotate-3',
+    'w-[66%] -rotate-2 translate-x-1',
+    'w-[74%] -rotate-6 -mb-1',
+  ];
 
   protected openEpisode(episodeId: string): Promise<void> {
     return openEpisode(this.notice, episodeId);
