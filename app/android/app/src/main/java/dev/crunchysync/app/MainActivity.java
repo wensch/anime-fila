@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PdfPrintPlugin.class);
         registerPlugin(RadarPlugin.class);
         registerPlugin(ShareImagesPlugin.class);
+        registerPlugin(MovePlugin.class);
         super.onCreate(savedInstanceState);
         // Voltar fecha o WebView de login/verificação (se aberto) antes de sair do app.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

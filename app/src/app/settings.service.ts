@@ -154,6 +154,15 @@ export class SettingsService {
     }
   }
 
+  /** Diz de quem é o histórico que veio do app antigo, antes de a pessoa entrar neste. */
+  setHistoryOwner(owner: string): void {
+    try {
+      localStorage.setItem(KEY_OWNER, owner);
+    } catch {
+      /* sem armazenamento */
+    }
+  }
+
   clearHistoryCache(): void {
     try {
       localStorage.removeItem(KEY_OWNER);

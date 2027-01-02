@@ -25,6 +25,10 @@ App Android (APK) para gerenciar o histórico da Crunchyroll pelo celular, sem c
 - **Login na página oficial:** o app abre o site da Crunchyroll num WebView; você digita e-mail e senha lá (o app nunca os vê) e a sessão é renovada pelo cookie do site.
 - **Sem servidor:** todas as chamadas saem de dentro desse WebView (plugin Android `PageFetch`, em `app/android/.../PageFetchPlugin.java`), com o IP do seu celular. Isso é necessário porque o Cloudflare da Crunchyroll barra clientes HTTP comuns (erro 403 "Just a moment...").
 
+## Dois nomes de app
+
+O Google só registra, na conta gratuita de distribuição limitada, um nome de pacote que nunca foi visto no Android. Por isso o app passa de `dev.crunchysync.app` para `app.mawen.crunchysync`, com a mesma chave. Para o Android são dois apps. O workflow compila os dois, e `PUBLISH_ID` (em `apk.yml`) diz qual vai para a release. O app antigo deixa uma cópia do histórico que só um app com a mesma assinatura lê; o novo a importa e oferece desinstalar o antigo (`MovePlugin.java`, `MoveProvider.java`, `move.state.ts`). Login, widgets e Isekanto precisam ser refeitos no novo.
+
 ## Instalar o APK (pelo celular)
 
 1. Abra a aba **Releases** do repositório no GitHub e entre em **CrunchySync (APK mais recente)**.

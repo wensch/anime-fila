@@ -2,6 +2,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { SettingsService } from '../settings.service';
 import { DataStore } from '../state/data.store';
+import { MoveState } from '../state/move.state';
 import { NavService } from '../state/nav.service';
 import { NoticeService } from '../state/notice.service';
 import { openEpisode } from '../state/open-episode';
@@ -25,6 +26,7 @@ export class NowView {
   protected readonly watching = inject(WatchingState);
   protected readonly radar = inject(RadarState);
   protected readonly recap = inject(RecapState);
+  protected readonly move = inject(MoveState);
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
 

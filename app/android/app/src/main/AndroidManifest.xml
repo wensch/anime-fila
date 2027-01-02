@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -83,11 +84,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- Cópia do histórico para o app de nome novo: só responde a quem tem a mesma assinatura. -->
+        <provider
+            android:name=".MoveProvider"
+            android:authorities="${applicationId}.mudanca"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
     <!-- Android 11+: permite saber se o app da Crunchyroll está instalado (toque nos widgets). -->
     <queries>
         <package android:name="com.crunchyroll.crunchyroid" />
+        <!-- O próprio CrunchySync com o nome antigo (ver MovePlugin). -->
+        <package android:name="dev.crunchysync.app" />
     </queries>
 
     <!-- Permissions -->
@@ -99,4 +109,6 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Necessária para o app abrir o instalador do próprio APK de atualização. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Para o app novo oferecer a desinstalação do antigo; o Android sempre pede a confirmação. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 </manifest>
