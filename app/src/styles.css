@@ -1,5 +1,21 @@
 @import 'tailwindcss';
 
+/* Fontes do recap do ano (SIL OFL, licenças em public/fonts). Só baixam quando ele é aberto. */
+@font-face {
+  font-family: 'Recap Display';
+  src: url('/fonts/dela-gothic-one-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Recap Text';
+  font-weight: 700;
+  src: url('/fonts/zen-kaku-gothic-new-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Recap Text';
+  font-weight: 900;
+  src: url('/fonts/zen-kaku-gothic-new-latin-900-normal.woff2') format('woff2');
+}
+
 @layer base {
   /* Campos de data, listas e barras de rolagem nativos no tema escuro. */
   :root {
@@ -19,6 +35,9 @@
 }
 
 @layer components {
+  .recap-year {
+    font-family: 'Recap Display', sans-serif;
+  }
   /* Alvos de toque de 48px (padrão do Android). */
   .field {
     @apply min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-base text-zinc-100 placeholder:text-zinc-400;

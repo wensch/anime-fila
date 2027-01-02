@@ -35,6 +35,7 @@ export function normalizeHistoryItem(raw: any): Episode | null {
     airedAt:
       meta.episode_air_date ?? meta.premium_available_date ?? meta.availability_starts ?? null,
     progress: progressOf(raw, meta),
+    durationMs: Number(meta.duration_ms) > 0 ? Number(meta.duration_ms) : null,
     seasonId: meta.season_id ?? null,
     seasonNumber: numOrNull(meta.season_number),
     sequence: numOrNull(meta.sequence_number),

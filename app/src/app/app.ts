@@ -5,12 +5,14 @@ import { HistoryState } from './state/history.state';
 import { NavService } from './state/nav.service';
 import { NoticeService } from './state/notice.service';
 import { RadarState } from './state/radar.state';
+import { RecapState } from './state/recap.state';
 import { RemovalService } from './state/removal.service';
 import { WidgetSync } from './state/widget-sync.service';
 import { DiagnosticsPanel } from './ui/diagnostics-panel';
 import { HistoryToolbar } from './ui/history-toolbar';
 import { HistoryView } from './ui/history-view';
 import { NowView } from './ui/now-view';
+import { RecapView } from './ui/recap-view';
 import { RemoveDialog } from './ui/remove-dialog';
 import { SeasonView } from './ui/season-view';
 import { UpdateDialog } from './ui/update-dialog';
@@ -26,6 +28,7 @@ import { UpdateDialog } from './ui/update-dialog';
     HistoryToolbar,
     HistoryView,
     NowView,
+    RecapView,
     RemoveDialog,
     SeasonView,
     UpdateDialog,
@@ -40,6 +43,7 @@ export class App {
   protected readonly history = inject(HistoryState);
   protected readonly removal = inject(RemovalService);
   protected readonly radar = inject(RadarState);
+  protected readonly recap = inject(RecapState);
   // Só precisa existir: envia a lista aos widgets da tela inicial sempre que ela muda.
   private readonly widgets = inject(WidgetSync);
 
@@ -74,6 +78,11 @@ export class App {
     await this.data.logout();
   }
 
+  protected openRecap(): void {
+    this.nav.menuOpen.set(false);
+    void this.recap.open();
+  }
+
   protected scrollToTop(): void {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
@@ -86,6 +95,7 @@ export class App {
   private refreshIfStale(): void {
     const idle =
       !this.data.loading() &&
+      !this.recap.active() &&
       !this.removal.removing() &&
       !this.removal.scanning() &&
       !this.removal.pending() &&
