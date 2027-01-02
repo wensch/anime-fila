@@ -1,21 +1,4 @@
-@if (r.preparing()) {
-  <div
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="recap-wait"
-    appDialogFocus
-    class="fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-zinc-950 px-8 text-center outline-none"
-  >
-    <p id="recap-wait" role="status" class="text-lg font-semibold">
-      Juntando o seu {{ r.year }} em anime…
-    </p>
-    <p class="text-sm text-zinc-300">
-      O app está lendo o seu histórico inteiro na Crunchyroll. Leva alguns segundos.
-    </p>
-    <button type="button" class="btn" (click)="r.close()">Cancelar</button>
-  </div>
-}
-@if (r.current(); as slide) {
+@if (r.active()) {
   <div
     role="dialog"
     aria-modal="true"
@@ -56,36 +39,84 @@
         aria-hidden="true"
       ></canvas>
       <p class="sr-only" aria-live="polite">
-        {{ r.index() + 1 }} de {{ r.slides().length }}. {{ slide.text }}
+        @if (r.current(); as slide) {
+          {{ r.index() + 1 }} de {{ r.slides().length }}. {{ slide.text }}
+        } @else {
+          Montando o seu {{ r.year }} em anime. {{ r.stage() }}.
+        }
       </p>
-      <button
-        type="button"
-        class="absolute inset-y-0 left-0 w-1/3"
-        aria-label="Tela anterior"
-        [disabled]="r.index() === 0"
-        (click)="r.go(-1)"
-      ></button>
-      <button
-        type="button"
-        class="absolute inset-y-0 right-0 w-2/3"
-        aria-label="Próxima tela"
-        [disabled]="r.index() === r.slides().length - 1"
-        (click)="r.go(1)"
-      ></button>
+      @if (!r.preparing()) {
+        <button
+          type="button"
+          class="absolute inset-y-0 left-0 w-1/3"
+          aria-label="Tela anterior"
+          [disabled]="r.index() === 0"
+          (click)="r.go(-1)"
+        ></button>
+        <button
+          type="button"
+          class="absolute inset-y-0 right-0 w-2/3"
+          aria-label="Próxima tela"
+          [disabled]="r.index() === r.slides().length - 1"
+          (click)="r.go(1)"
+        ></button>
+      }
     </div>
 
-    <div class="grid shrink-0 grid-cols-2 gap-2 px-4 pt-2">
-      <button type="button" class="btn" [disabled]="r.sharing()" (click)="r.share([slide])">
-        Enviar esta
-      </button>
-      <button
-        type="button"
-        class="btn-primary"
-        [disabled]="r.sharing()"
-        (click)="r.share(r.slides())"
-      >
-        {{ r.sharing() ? 'Preparando…' : 'Enviar todas' }}
-      </button>
-    </div>
+    @if (r.current(); as slide) {
+      <div class="shrink-0 px-4 pt-2">
+        @if (r.video() !== null) {
+          <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold" aria-live="off">
+                Montando o vídeo, {{ videoPercent() }}%
+              </p>
+              <div
+                role="progressbar"
+                aria-label="Montando o vídeo"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-valuenow]="videoPercent()"
+                class="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-700"
+              >
+                <div class="h-full bg-[#ffd84d]" [style.width.%]="videoPercent()"></div>
+              </div>
+            </div>
+            <button type="button" class="btn" (click)="r.cancelVideo()">Cancelar</button>
+          </div>
+        } @else {
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              class="btn px-2"
+              [disabled]="r.sharing()"
+              (click)="r.share([slide])"
+            >
+              Enviar esta
+            </button>
+            <button
+              type="button"
+              class="btn px-2"
+              [disabled]="r.sharing()"
+              (click)="r.share(r.slides())"
+            >
+              {{ r.sharing() ? 'Preparando…' : 'Enviar todas' }}
+            </button>
+            <button
+              type="button"
+              class="btn-primary px-2"
+              [disabled]="r.sharing()"
+              (click)="r.shareVideo()"
+            >
+              Fazer vídeo
+            </button>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="shrink-0 px-4 pt-2">
+        <button type="button" class="btn w-full" (click)="r.close()">Cancelar</button>
+      </div>
+    }
   </div>
 }

@@ -144,7 +144,10 @@ export class CrunchyrollService {
    * Como listHistory, mas diz se o histórico pode ter mais do que o devolvido (`capped`):
    * quando o limite foi atingido ou a API recusou uma página além da janela que ela entrega.
    */
-  async scanHistory(max: number): Promise<{ episodes: Episode[]; capped: boolean }> {
+  async scanHistory(
+    max: number,
+    onProgress?: (episodes: number) => void,
+  ): Promise<{ episodes: Episode[]; capped: boolean }> {
     const accountId = await this.accountId();
     const path = fill(this.settings.config().historyPath, { account: accountId });
     const byId = new Map<string, Episode>();
@@ -200,6 +203,7 @@ export class CrunchyrollService {
           recognized++;
         }
       }
+      onProgress?.(byId.size);
       rawTotal += data.length;
       firstRaw ??= data[0] ?? null;
       this.diag.log(

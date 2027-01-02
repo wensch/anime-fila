@@ -215,6 +215,70 @@ export const MURAL_COVERS = 36;
 /** Com menos episódios que isso, "meu mês" e "meu horário" seriam puro acaso. */
 const MIN_FOR_HABITS = 10;
 
+// ---- espera ----
+
+/** Os algarismos da capa: a tela de espera usa os mesmos, no mesmo lugar, e vira a capa no fim. */
+function bigYear(ctx: Ctx, year: number, color: string, shift = 0): void {
+  const o = { size: 650, color, max: 980, align: 'center' as const };
+  line(ctx, String(year).slice(0, 2), SLIDE_W / 2 - shift, 790, o);
+  line(ctx, String(year).slice(2), SLIDE_W / 2 + shift, 1370, o);
+}
+const YEAR_TOP = 300;
+const YEAR_BOTTOM = 1390;
+/** Segundos da entrada da capa que já aconteceram quando ela vem da tela de espera. */
+export const COVER_FROM_LOADING_S = 0.6;
+
+export interface LoadingFrame {
+  year: number;
+  /** 0..1 */
+  progress: number;
+  /** O que está acontecendo agora, e o número que cresce (episódios lidos, capas). */
+  stage: string;
+  count: string;
+  covers: CanvasImageSource[];
+}
+
+/** A espera do recap: o ano se enche de baixo para cima enquanto as capas da pessoa passam. */
+export function drawLoading(ctx: Ctx, t: number, f: LoadingFrame): void {
+  fill(ctx, RED);
+  bigYear(ctx, f.year, '#b7341d');
+  const level = YEAR_BOTTOM - (YEAR_BOTTOM - YEAR_TOP) * f.progress;
+  ctx.save();
+  ctx.beginPath();
+  // Superfície ondulada, que assenta quando enche.
+  const wave = 14 * Math.min(1, (1 - f.progress) * 6);
+  ctx.moveTo(0, SLIDE_H);
+  for (let x = 0; x <= SLIDE_W; x += 30)
+    ctx.lineTo(
+      x,
+      level + Math.sin(x / 110 + t * 3.2) * wave + Math.sin(x / 47 - t * 2.1) * wave * 0.4,
+    );
+  ctx.lineTo(SLIDE_W, SLIDE_H);
+  ctx.closePath();
+  ctx.clip();
+  bigYear(ctx, f.year, CREAM);
+  ctx.restore();
+
+  line(ctx, f.stage, SLIDE_W / 2, 1530, {
+    size: 50,
+    color: INK,
+    font: TEXT,
+    weight: 900,
+    align: 'center',
+  });
+  if (f.count) line(ctx, f.count, SLIDE_W / 2, 1615, { size: 62, color: CREAM, align: 'center' });
+
+  const w = 288;
+  const step = w + 18;
+  const n = f.covers.length;
+  if (n === 0) return;
+  // Repete a fila o bastante para nunca aparecer um buraco.
+  const loop = n * step;
+  const offset = (t * 130) % loop;
+  for (let x = -offset, i = 0; x < SLIDE_W; x += step, i++)
+    if (x > -w) picture(ctx, f.covers[i % n], '', x, 1700, w, 162);
+}
+
 // ---- telas ----
 
 /** As telas do recap, na ordem. Tela sem dado para mostrar não entra; sem nada no ano, lista vazia. */
@@ -233,18 +297,8 @@ export function recapSlides(r: Recap): Slide[] {
     text: `Meu ano em anime, ${r.year}. ${note ?? ''}`.trim(),
     draw(ctx, t) {
       fill(ctx, RED);
-      const [a, b] = [String(r.year).slice(0, 2), String(r.year).slice(2)];
-      const k = ease(t, 0, 0.6);
-      const o = { size: 650, color: CREAM, max: 980, align: 'center' as const };
-      ctx.save();
-      ctx.translate(-(1 - k) * 1000, 0);
-      line(ctx, a, SLIDE_W / 2, 790, o);
-      ctx.restore();
-      ctx.save();
-      ctx.translate((1 - k) * 1000, 0);
-      line(ctx, b, SLIDE_W / 2, 1370, o);
-      ctx.restore();
-      rise(ctx, ease(t, 0.35), () =>
+      bigYear(ctx, r.year, CREAM, (1 - ease(t, 0, COVER_FROM_LOADING_S)) * 1000);
+      rise(ctx, ease(t, COVER_FROM_LOADING_S), () =>
         line(ctx, 'Meu ano em anime', SLIDE_W / 2, 1560, {
           size: 92,
           color: INK,
@@ -252,7 +306,7 @@ export function recapSlides(r: Recap): Slide[] {
         }),
       );
       if (note)
-        rise(ctx, ease(t, 0.5), () =>
+        rise(ctx, ease(t, COVER_FROM_LOADING_S + 0.15), () =>
           line(ctx, note, SLIDE_W / 2, 1650, {
             size: 44,
             color: INK,
