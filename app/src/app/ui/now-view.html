@@ -283,66 +283,57 @@
 }
 
 @if (w.needsBattery()) {
-  <section
-    class="relative mt-6 flex min-h-56 overflow-hidden rounded-2xl bg-[#1f3a5f]"
-    aria-labelledby="battery-title"
-  >
-    <div class="flex min-w-0 flex-1 flex-col items-start p-4 pr-2">
-      <h2 id="battery-title" class="text-balance text-xl font-bold leading-tight text-white">
-        Widgets sempre em dia
-      </h2>
-      <p class="mb-4 mt-2 text-sm leading-snug text-blue-100">
-        O celular corta a internet do app fechado. Libere para o próximo episódio aparecer sozinho
-        na tela inicial{{ radar.connected() ? ' e a lista do Isekanto se atualizar' : '' }}.
-      </p>
-      <button
-        type="button"
-        class="mt-auto inline-flex min-h-12 items-center rounded-xl bg-white px-4 text-sm font-semibold text-[#1b2c47]"
-        (click)="w.allowBackground()"
-      >
-        Liberar
-      </button>
-    </div>
-    <!-- Um celular com o widget de verdade: o próximo episódio da pessoa. -->
-    <div class="relative w-[42%] max-w-52 shrink-0" aria-hidden="true">
-      <div
-        class="absolute inset-x-0 -bottom-4 top-5 mr-4 rounded-t-[1.75rem] border-4 border-b-0 border-[#0c1624] bg-[#4f86c6] px-2 pt-2"
-      >
-        <div class="mx-auto h-1.5 w-8 rounded-full bg-[#0c1624]"></div>
-        <div class="mt-3 overflow-hidden rounded-xl bg-zinc-900">
-          <div class="aspect-video bg-zinc-800">
-            @if (sample(); as s) {
-              @if (data.continueSrc(s); as src) {
-                <img
-                  [src]="src"
-                  alt=""
-                  decoding="async"
-                  class="h-full w-full object-cover"
-                  (error)="hide($event)"
-                />
-              }
-            }
-          </div>
-          @if (sample(); as s) {
-            <div class="px-2 py-1.5">
-              <p class="truncate text-[11px] font-semibold text-white">{{ s.title }}</p>
+  <section class="mt-6 overflow-hidden rounded-2xl bg-[#1f3a5f]" aria-labelledby="battery-title">
+    <!-- A tela inicial com o widget de verdade (widget_carousel.xml) e os animes da pessoa. -->
+    <div
+      class="bg-linear-to-b from-[#3f78b8] from-55% to-[#1f3a5f] to-55% px-4 pt-4"
+      aria-hidden="true"
+    >
+      <p class="text-center text-4xl font-light leading-none text-white">{{ clock.time }}</p>
+      <p class="mt-1 text-center text-xs font-medium text-white">{{ clock.day }}</p>
+      <div class="mt-3 rounded-2xl bg-[#18181b] p-3 shadow-lg shadow-black/30">
+        <div class="mb-2 flex items-center gap-2 text-[11px]">
+          <p class="flex-1 truncate font-bold text-zinc-400">Continuar assistindo</p>
+          <p class="shrink-0 text-zinc-400">Atualizado agora</p>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          @for (s of samples(); track s.seriesId) {
+            <div class="min-w-0">
+              <div class="aspect-video overflow-hidden rounded-lg bg-zinc-800">
+                @if (data.continueSrc(s); as src) {
+                  <img
+                    [src]="src"
+                    alt=""
+                    decoding="async"
+                    class="h-full w-full object-cover"
+                    (error)="hide($event)"
+                  />
+                }
+              </div>
+              <p class="mt-1 truncate text-[11px] font-bold text-white">{{ s.title }}</p>
               @if (s.episode !== null) {
-                <p class="text-[10px] text-zinc-300">Ep. {{ s.episode }}</p>
+                <p class="text-[10px] text-zinc-400">Ep. {{ s.episode }}</p>
               }
             </div>
           }
         </div>
-        <div class="mt-3 grid grid-cols-4 gap-1.5">
-          <div class="aspect-square rounded-lg bg-[#ffd84d]"></div>
-          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
-          <div class="aspect-square rounded-lg bg-[#e5482d]"></div>
-          <div class="aspect-square rounded-lg bg-[#1f3a5f]"></div>
-          <div class="aspect-square rounded-lg bg-[#1f3a5f]"></div>
-          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
-          <div class="aspect-square rounded-lg bg-[#f1eee6]"></div>
-          <div class="aspect-square rounded-lg bg-[#ffd84d]"></div>
-        </div>
       </div>
+    </div>
+    <div class="p-4">
+      <h2 id="battery-title" class="text-balance text-xl font-bold leading-tight text-white">
+        Widget sempre atualizado
+      </h2>
+      <p class="mt-2 text-sm leading-snug text-blue-100">
+        O celular corta a internet do app quando ele está fechado, e o widget para no tempo. Libere
+        para ele se atualizar sozinho{{ radar.connected() ? ', e o Isekanto também' : '' }}.
+      </p>
+      <button
+        type="button"
+        class="mt-4 inline-flex min-h-12 items-center rounded-xl bg-white px-4 text-sm font-semibold text-[#1b2c47]"
+        (click)="w.allowBackground()"
+      >
+        Liberar
+      </button>
     </div>
   </section>
 }

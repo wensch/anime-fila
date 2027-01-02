@@ -31,21 +31,31 @@ export class NowView {
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
 
-  /** O anime do widget desenhado no banner: o próximo da fila ou, sem fila, o último visto. */
-  protected readonly sample = computed(() => {
-    const c = this.w.items()[0];
-    if (c)
-      return {
-        seriesId: c.seriesId,
-        coverUrl: c.coverUrl,
-        title: c.seriesTitle,
-        episode: c.episodeNumber,
-      };
-    const i = this.watching.items()[0];
-    return i
-      ? { seriesId: i.seriesId, coverUrl: i.coverUrl, title: i.title, episode: i.lastEpisode }
-      : null;
+  /** Os animes do widget desenhado no banner: a fila e, se ela for curta, os vistos há pouco. */
+  protected readonly samples = computed(() => {
+    const queue = this.w.items().map((c) => ({
+      seriesId: c.seriesId,
+      coverUrl: c.coverUrl,
+      title: c.seriesTitle,
+      episode: c.episodeNumber,
+    }));
+    const have = new Set(queue.map((c) => c.seriesId));
+    const recent = this.watching
+      .items()
+      .filter((i) => !have.has(i.seriesId))
+      .map((i) => ({
+        seriesId: i.seriesId,
+        coverUrl: i.coverUrl,
+        title: i.title,
+        episode: i.lastEpisode,
+      }));
+    return [...queue, ...recent].slice(0, 3);
   });
+  /** O relógio da tela inicial desenhada no mesmo banner. */
+  protected readonly clock = {
+    time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    day: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }),
+  };
   /** Capa que não carregou: some, em vez do ícone de imagem quebrada. */
   protected hide(e: Event): void {
     (e.target as HTMLElement).style.visibility = 'hidden';
