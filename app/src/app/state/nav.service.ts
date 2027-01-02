@@ -146,7 +146,7 @@ export class NavService {
       case 'closeUpdate':
         return this.update.dismiss();
       case 'closeRecap':
-        return this.recap.close();
+        return this.recap.previewing() ? this.recap.closePreview() : this.recap.close();
       case 'closePending':
         return this.removal.closePending();
       case 'closeMenu':
