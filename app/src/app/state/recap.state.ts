@@ -7,6 +7,7 @@ import { DiagnosticsService } from '../diagnostics.service';
 import { FULL_SCAN_LIMIT } from '../endpoints';
 import { buildRecap, Recap } from '../recap';
 import { CoverOf, MURAL_COVERS, recapSlides, Slide, SLIDE_H, SLIDE_W } from '../recap-slides';
+import { MUSIC_URL } from '../recap-music';
 import { base64Chunks, encodeRecapVideo, VideoUnsupportedError } from '../recap-video';
 import { ShareImages } from '../share-images';
 import { recapYear } from '../year-text';
@@ -48,7 +49,9 @@ export class RecapState {
   readonly sharing = signal(false);
   /** Andamento do vídeo (0..1); null = nenhum sendo montado. */
   readonly video = signal<number | null>(null);
-  private videoReady = false;
+  /** O vídeo pronto, para a prévia; fica guardado até fechar o recap. */
+  readonly videoUrl = signal<string | null>(null);
+  readonly previewing = signal(false);
   /** Sobe a cada vídeo pedido ou cancelado: um que foi cancelado não volta se outro começar. */
   private videoJob = 0;
   readonly slides = signal<Slide[]>([]);
@@ -143,7 +146,10 @@ export class RecapState {
     this.run++;
     this.videoJob++;
     this.video.set(null);
-    this.videoReady = false;
+    this.previewing.set(false);
+    const url = this.videoUrl();
+    if (url) URL.revokeObjectURL(url);
+    this.videoUrl.set(null);
     this.preparing.set(false);
     this.slides.set([]);
     this.index.set(0);
@@ -194,32 +200,34 @@ export class RecapState {
     this.video.set(null);
   }
 
-  /** Monta o vídeo do recap no aparelho e abre o "Compartilhar". Da segunda vez, só compartilha. */
-  async shareVideo(): Promise<void> {
+  closePreview(): void {
+    this.previewing.set(false);
+  }
+
+  /** Monta o vídeo do recap no aparelho e abre a prévia. Da segunda vez, só abre a prévia. */
+  async makeVideo(): Promise<void> {
     if (this.video() !== null || this.sharing()) return;
+    if (this.videoUrl()) return this.previewing.set(true);
     const job = ++this.videoJob;
-    const name = `recap-${this.year}.mp4`;
     const native = Capacitor.isNativePlatform();
     const cancelled = () => job !== this.videoJob;
     this.video.set(0);
     try {
-      if (!this.videoReady) {
-        if (native) await ShareImages.keepScreenOn({ on: true }).catch(() => undefined);
-        const start = performance.now();
-        const bytes = await encodeRecapVideo(this.slides(), this.coverOf, {
-          onProgress: (p) => !cancelled() && this.video.set(p),
-          isCancelled: cancelled,
-        });
-        if (!bytes || cancelled()) return;
-        this.diag.log(
-          `recap: vídeo de ${(bytes.length / 1e6).toFixed(1)} MB em ${((performance.now() - start) / 1000).toFixed(0)} s`,
-        );
-        if (native) await this.saveVideo(name, bytes);
-        else this.download(URL.createObjectURL(new Blob([bytes as BlobPart])), name);
-        if (cancelled()) return;
-        this.videoReady = native;
-      }
-      if (native) await ShareImages.share({ names: [name] });
+      if (native) await ShareImages.keepScreenOn({ on: true }).catch(() => undefined);
+      const start = performance.now();
+      const music = await this.loadMusic();
+      const bytes = await encodeRecapVideo(this.slides(), this.coverOf, music, {
+        onProgress: (p) => !cancelled() && this.video.set(p),
+        isCancelled: cancelled,
+      });
+      if (!bytes || cancelled()) return;
+      this.diag.log(
+        `recap: vídeo de ${(bytes.length / 1e6).toFixed(1)} MB em ${((performance.now() - start) / 1000).toFixed(0)} s, música: ${music ? 'sim' : 'não'}`,
+      );
+      if (native) await this.saveVideo(this.videoName, bytes);
+      if (cancelled()) return;
+      this.videoUrl.set(URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'video/mp4' })));
+      this.previewing.set(true);
     } catch (e) {
       this.diag.log(`recap: vídeo falhou (${(e as Error).message})`);
       if (!cancelled())
@@ -232,6 +240,38 @@ export class RecapState {
       if (!cancelled()) this.video.set(null);
       if (native && this.video() === null)
         await ShareImages.keepScreenOn({ on: false }).catch(() => undefined);
+    }
+  }
+
+  /** Abre o "Compartilhar" do Android com o vídeo da prévia. */
+  async shareVideo(): Promise<void> {
+    const url = this.videoUrl();
+    if (!url || this.sharing()) return;
+    if (!Capacitor.isNativePlatform()) return this.download(url, this.videoName);
+    this.sharing.set(true);
+    try {
+      await ShareImages.share({ names: [this.videoName] });
+    } catch (e) {
+      this.diag.log(`recap: compartilhar o vídeo falhou (${(e as Error).message})`);
+      this.notice.show('Não consegui compartilhar o vídeo. Tente de novo.');
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  private get videoName(): string {
+    return `recap-${this.year}.mp4`;
+  }
+
+  /** A trilha vem dentro do app; se não abrir, o vídeo sai mudo em vez de não sair. */
+  private async loadMusic(): Promise<Uint8Array | null> {
+    try {
+      const res = await fetch(MUSIC_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (e) {
+      this.diag.log(`recap: música não abriu (${(e as Error).message})`);
+      return null;
     }
   }
 

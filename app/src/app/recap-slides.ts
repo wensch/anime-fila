@@ -696,3 +696,18 @@ export function recapSlides(r: Recap): Slide[] {
   });
   return slides;
 }
+
+/** Crédito da trilha, exigido pela licença dela; só aparece no vídeo. */
+export function drawMusicCredit(ctx: CanvasRenderingContext2D, t: number): void {
+  const text = 'Música: Eleven Music';
+  const style = { size: 32, color: CREAM, font: TEXT, weight: 700, max: 600 };
+  ctx.save();
+  ctx.globalAlpha = ease(t, 0.5, 0.4);
+  ctx.font = `700 32px ${TEXT}`;
+  const w = ctx.measureText(text).width + 56;
+  ctx.fillStyle = INK;
+  roundRect(ctx, (SLIDE_W - w) / 2, SLIDE_H - 330, w, 64, 14);
+  ctx.fill();
+  line(ctx, text, (SLIDE_W - w) / 2 + 28, SLIDE_H - 287, style);
+  ctx.restore();
+}

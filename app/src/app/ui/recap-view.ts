@@ -11,13 +11,17 @@ const ANIMATION_S = 6;
   selector: 'app-recap-view',
   imports: [DialogFocus],
   templateUrl: './recap-view.html',
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: {
+    '(document:keydown)': 'onKey($event)',
+    '(document:visibilitychange)': 'onVisibility()',
+  },
 })
 export class RecapView {
   protected readonly r = inject(RecapState);
   protected readonly videoPercent = computed(() => Math.round((this.r.video() ?? 0) * 100));
   protected readonly width = SLIDE_W;
   protected readonly height = SLIDE_H;
+  protected readonly player = viewChild<ElementRef<HTMLVideoElement>>('player');
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
 
   constructor() {
@@ -68,8 +72,17 @@ export class RecapView {
     onCleanup(() => cancelAnimationFrame(frame));
   }
 
+  /** Saiu do app com a prévia tocando: a música não continua por trás. */
+  protected onVisibility(): void {
+    if (document.hidden) this.player()?.nativeElement.pause();
+  }
+
   protected onKey(e: KeyboardEvent): void {
     if (!this.r.active()) return;
+    if (this.r.previewing()) {
+      if (e.key === 'Escape') this.r.closePreview();
+      return;
+    }
     if (e.key === 'ArrowRight') this.r.go(1);
     else if (e.key === 'ArrowLeft') this.r.go(-1);
     else if (e.key === 'Escape') this.r.close();

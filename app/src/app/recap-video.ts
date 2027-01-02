@@ -1,10 +1,18 @@
-import { CoverOf, Slide, SLIDE_H, SLIDE_W } from './recap-slides';
+import { BAR_PACKETS, BAR_S, musicBars, PACKET_S, parseAdts } from './recap-music';
+import { CoverOf, drawMusicCredit, Slide, SLIDE_H, SLIDE_W } from './recap-slides';
 
 const FPS = 30;
 const BITRATE = 6_000_000;
-/** Segundos de cada tela; as que têm mais o que ler ficam mais. */
-const SECONDS: Record<string, number> = { capa: 2.4, 'mais-visto': 4.2, generos: 3.8, resumo: 4.5 };
-const DEFAULT_SECONDS = 3.4;
+/** AAC-LC, 48 kHz, estéreo. */
+const AAC_CONFIG: AudioDecoderConfig = {
+  codec: 'mp4a.40.2',
+  sampleRate: 48_000,
+  numberOfChannels: 2,
+  description: new Uint8Array([0x11, 0x90]),
+};
+/** Compassos da música em cada tela: a troca cai sempre na batida. A última fica mais, com o final da música. */
+const SLIDE_BARS = 2;
+const LAST_BARS = 3;
 
 /** O celular não codifica H.264 pelo WebView (ou o WebView é antigo demais). */
 export class VideoUnsupportedError extends Error {}
@@ -17,22 +25,21 @@ export interface Shot {
 
 /** Quando cada tela entra no vídeo. */
 export function videoPlan(slides: Slide[]): Shot[] {
-  let start = 0;
-  return slides.map((slide) => {
-    const seconds = SECONDS[slide.id] ?? DEFAULT_SECONDS;
-    const shot = { slide, start, seconds };
-    start += seconds;
-    return shot;
-  });
+  return slides.map((slide, i) => ({
+    slide,
+    start: i * SLIDE_BARS * BAR_S,
+    seconds: (i === slides.length - 1 ? LAST_BARS : SLIDE_BARS) * BAR_S,
+  }));
 }
 
 /**
- * Filma as telas do recap num MP4 vertical (H.264, sem som), quadro a quadro: o resultado não depende
- * da velocidade do celular. Devolve null se foi cancelado.
+ * Filma as telas do recap num MP4 vertical (H.264 e AAC), quadro a quadro: o resultado não depende
+ * da velocidade do celular. `music` é a trilha em ADTS; null = vídeo mudo. Devolve null se foi cancelado.
  */
 export async function encodeRecapVideo(
   slides: Slide[],
   cover: CoverOf,
+  music: Uint8Array | null,
   opts: { onProgress: (done: number) => void; isCancelled: () => boolean },
 ): Promise<Uint8Array | null> {
   const mb = await import('mediabunny');
@@ -57,9 +64,26 @@ export async function encodeRecapVideo(
     keyFrameInterval: 2,
   });
   output.addVideoTrack(source, { frameRate: FPS });
+  const audio = music && new mb.EncodedAudioPacketSource('aac');
+  if (audio) output.addAudioTrack(audio);
   try {
     await output.start();
     const shots = videoPlan(slides);
+    // A música já vem pronta em AAC e só é copiada: não depende de o celular saber codificar som.
+    const track = audio && { audio, packets: parseAdts(music), bars: musicBars(slides.length) };
+    let sent = 0;
+    const addMusic = async (until: number) => {
+      if (!track) return;
+      for (; sent < track.bars.length * BAR_PACKETS && sent * PACKET_S < until; sent++) {
+        const bar = track.bars[Math.floor(sent / BAR_PACKETS)];
+        // O primeiro pacote do arquivo é só o aquecimento do codificador.
+        const data = track.packets[1 + bar * BAR_PACKETS + (sent % BAR_PACKETS)];
+        await track.audio.add(
+          new mb.EncodedPacket(data, 'key', sent * PACKET_S, PACKET_S),
+          sent === 0 ? { decoderConfig: AAC_CONFIG } : undefined,
+        );
+      }
+    };
     const last = shots[shots.length - 1];
     const frames = Math.round((last.start + last.seconds) * FPS);
     let i = 0;
@@ -71,6 +95,8 @@ export async function encodeRecapVideo(
       const at = f / FPS;
       while (i < shots.length - 1 && at >= shots[i + 1].start) i++;
       shots[i].slide.draw(ctx, at - shots[i].start, cover);
+      if (track && i === shots.length - 1) drawMusicCredit(ctx, at - shots[i].start);
+      await addMusic(at);
       await source.add(at, 1 / FPS); // espera o codificador quando ele fica para trás
       // Devolve a vez à tela de vez em quando (andamento e botão Cancelar).
       if (f % 6 === 0) {
@@ -78,6 +104,7 @@ export async function encodeRecapVideo(
         await new Promise((r) => setTimeout(r));
       }
     }
+    await addMusic(Infinity);
     await output.finalize();
   } catch (e) {
     if (output.state !== 'finalized' && output.state !== 'canceled')
