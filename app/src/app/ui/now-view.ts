@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { famousFirst } from '../famous';
 import { SettingsService } from '../settings.service';
 import { DataStore } from '../state/data.store';
 import { MoveState } from '../state/move.state';
@@ -31,26 +32,19 @@ export class NowView {
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
 
-  /** Os animes do widget desenhado no banner: a fila e, se ela for curta, os vistos há pouco. */
-  protected readonly samples = computed(() => {
-    const queue = this.w.items().map((c) => ({
-      seriesId: c.seriesId,
-      coverUrl: c.coverUrl,
-      title: c.seriesTitle,
-      episode: c.episodeNumber,
-    }));
-    const have = new Set(queue.map((c) => c.seriesId));
-    const recent = this.watching
-      .items()
-      .filter((i) => !have.has(i.seriesId))
-      .map((i) => ({
-        seriesId: i.seriesId,
-        coverUrl: i.coverUrl,
-        title: i.title,
-        episode: i.lastEpisode,
-      }));
-    return [...queue, ...recent].slice(0, 3);
-  });
+  /** Os animes que ilustram os banners: entre os que a pessoa já viu e têm capa, os mais famosos. */
+  private readonly stars = computed(() =>
+    famousFirst(this.data.allSeries().filter((s) => this.data.coverSrc(s) !== null)).slice(0, 6),
+  );
+  /** Os três do widget desenhado no banner, com o último episódio visto. */
+  protected readonly samples = computed(() =>
+    this.stars()
+      .slice(0, 3)
+      .map((s) => ({
+        ...s,
+        episode: this.data.episodes().find((e) => e.seriesId === s.seriesId)?.episodeNumber ?? null,
+      })),
+  );
   /** O relógio da tela inicial desenhada no mesmo banner. */
   protected readonly clock = {
     time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -60,16 +54,12 @@ export class NowView {
   protected hide(e: Event): void {
     (e.target as HTMLElement).style.visibility = 'hidden';
   }
-  /** As capas que o caminhão do Isekanto leva no teto, da de cima para a de baixo. */
-  protected readonly cargo = computed(() => [
-    ...new Set(
-      this.watching
-        .items()
-        .map((i) => this.data.coverSrc(i))
-        .filter((src) => src !== null)
-        .slice(0, 3),
-    ),
-  ]);
+  /** As capas que o caminhão do Isekanto leva no teto: outras três, ou as mesmas se não houver. */
+  protected readonly cargo = computed(() => {
+    const stars = this.stars();
+    const three = stars.length === 6 ? stars.slice(3) : stars.slice(0, 3);
+    return three.map((s) => this.data.coverSrc(s)).filter((src) => src !== null);
+  });
   protected readonly cargoShape = [
     'w-[56%] rotate-3',
     'w-[66%] -rotate-2 translate-x-1',
