@@ -5,7 +5,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         // Nome antigo: dev.crunchysync.app. O novo (app.mawen.crunchysync) é o registrado no Google.
-        // O workflow compila os dois e escolhe qual publicar (PUBLISH_ID).
+        // O workflow compila e publica os dois, cada um na sua release.
         applicationId = (project.findProperty('appId') ?: 'dev.crunchysync.app').toString()
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion

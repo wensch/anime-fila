@@ -1,7 +1,15 @@
-/** Repositório de onde vêm as versões (release fixa "apk-latest"). */
+/**
+ * Repositório de onde vêm as versões. Cada app tem a sua release fixa: um APK do outro não atualizaria
+ * este, entraria como um segundo app.
+ */
 export const REPO = 'wensch/anime-fila';
-export const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/tags/apk-latest`;
-export const APK_URL = `https://github.com/${REPO}/releases/download/apk-latest/CrunchySync.apk`;
+export const OLD_APP_ID = 'dev.crunchysync.app';
+export const releaseTag = (appId: string): string =>
+  appId === OLD_APP_ID ? 'apk-latest' : 'crunchysync';
+export const releaseApi = (tag: string): string =>
+  `https://api.github.com/repos/${REPO}/releases/tags/${tag}`;
+export const apkUrl = (tag: string): string =>
+  `https://github.com/${REPO}/releases/download/${tag}/CrunchySync.apk`;
 
 /** Lê "Build #12 do commit …" do texto da release. */
 export function parseBuildNumber(body: unknown): number | null {
