@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['app/**', '.github/workflows/apk.yml']
+    paths: ['app/**', '.github/workflows/apk.yml', '.github/como-instalar.md']
   workflow_dispatch:
 
 permissions:
@@ -76,4 +76,6 @@ jobs:
             "CrunchySync.apk" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "CrunchySync (APK mais recente)" \
-            --notes "Build #${{ github.run_number }} do commit $GITHUB_SHA"
+            --notes "$(cat ../.github/como-instalar.md)
+
+          Build #${{ github.run_number }} do commit $GITHUB_SHA"

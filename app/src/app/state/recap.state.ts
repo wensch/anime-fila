@@ -1,0 +1,210 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { keyOf } from '../cover-cache';
+import { CoverCacheService } from '../cover-cache.service';
+import { DiagnosticsService } from '../diagnostics.service';
+import { FULL_SCAN_LIMIT } from '../endpoints';
+import { buildRecap, Recap } from '../recap';
+import { CoverOf, MURAL_COVERS, recapSlides, Slide, SLIDE_H, SLIDE_W } from '../recap-slides';
+import { ShareImages } from '../share-images';
+import { recapYear } from '../year-text';
+import { DataStore } from './data.store';
+import { NoticeService } from './notice.service';
+
+const DIR = 'recap';
+/** As capas que não chegarem nesse tempo viram o nome do anime. */
+const COVERS_TIMEOUT_MS = 15_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * O recap do ano, montado no aparelho com o histórico da própria pessoa. Não precisa de conta no
+ * Isekanto e nada sai do celular até ela tocar em Compartilhar.
+ */
+@Injectable({ providedIn: 'root' })
+export class RecapState {
+  private readonly data = inject(DataStore);
+  private readonly covers = inject(CoverCacheService);
+  private readonly notice = inject(NoticeService);
+  private readonly diag = inject(DiagnosticsService);
+
+  readonly year = recapYear();
+  /** Dezembro e janeiro: o convite fica em destaque na tela Agora. */
+  readonly inSeason = [11, 0].includes(new Date().getMonth());
+  readonly preparing = signal(false);
+  readonly sharing = signal(false);
+  readonly slides = signal<Slide[]>([]);
+  readonly index = signal(0);
+  readonly current = computed<Slide | null>(() => this.slides()[this.index()] ?? null);
+
+  readonly active = computed(() => this.preparing() || this.slides().length > 0);
+
+  private images = new Map<string, CanvasImageSource>();
+  readonly coverOf: CoverOf = (id) => this.images.get(id) ?? null;
+  /** Sobe ao fechar: o preparo que ainda estiver rodando não reabre a tela. */
+  private run = 0;
+  /** A Crunchyroll pode ter mais histórico do que entregou na busca completa desta sessão. */
+  private capped: boolean | null = null;
+
+  constructor() {
+    const reset = () => {
+      this.capped = null;
+      this.close();
+    };
+    this.data.on('logout', reset);
+    this.data.on('expired', reset);
+  }
+
+  async open(): Promise<void> {
+    if (this.preparing()) return;
+    const run = ++this.run;
+    this.preparing.set(true);
+    try {
+      // Uma busca que já estava rodando pode ser a curta ("Carregar até"): espera e faz a completa.
+      while (this.data.loading()) await sleep(150);
+      if (run !== this.run) return;
+      if (this.capped === null) this.capped = await this.data.refresh(FULL_SCAN_LIMIT);
+      if (run !== this.run) return;
+      const offline = this.capped === null;
+      await Promise.race([this.data.catalogReady, sleep(COVERS_TIMEOUT_MS)]);
+      const recap = buildRecap(
+        this.data.episodes(),
+        this.data.seriesMeta(),
+        this.data.covers(),
+        this.year,
+        this.capped ?? true,
+      );
+      const slides = recapSlides(recap);
+      if (run !== this.run) return;
+      if (slides.length === 0) {
+        this.notice.show(
+          offline
+            ? 'Não consegui buscar o histórico. Confira a internet e tente de novo.'
+            : `Não achei nenhum episódio terminado em ${this.year}.`,
+        );
+        return;
+      }
+      await Promise.all([this.loadFonts(), this.loadImages(recap)]);
+      if (run !== this.run) return;
+      this.diag.log(
+        `recap ${recap.year}: ${recap.series.length} animes, ${recap.episodes} episódios, ${this.images.size} capas, completo: ${recap.partialFrom === null ? 'sim' : 'não'}`,
+      );
+      if (offline) this.notice.show('Sem conexão: o recap usa o que já estava guardado aqui.');
+      this.index.set(0);
+      this.slides.set(slides);
+    } catch (e) {
+      this.diag.log(`recap: falhou (${(e as Error).message})`);
+      if (run === this.run) this.notice.show('Não consegui montar o recap. Tente de novo.');
+    } finally {
+      if (run === this.run) this.preparing.set(false);
+    }
+  }
+
+  close(): void {
+    this.run++;
+    this.preparing.set(false);
+    this.slides.set([]);
+    this.index.set(0);
+    this.images = new Map();
+  }
+
+  go(step: 1 | -1): void {
+    const last = this.slides().length - 1;
+    this.index.update((i) => Math.max(0, Math.min(last, i + step)));
+  }
+
+  /** Gera as imagens prontas e abre o "Compartilhar" do Android. */
+  async share(which: Slide[]): Promise<void> {
+    if (this.sharing() || which.length === 0) return;
+    this.sharing.set(true);
+    try {
+      const all = this.slides();
+      const names: string[] = [];
+      const native = Capacitor.isNativePlatform();
+      for (const slide of which) {
+        const order = String(all.indexOf(slide) + 1).padStart(2, '0');
+        const name = `recap-${this.year}-${order}-${slide.id}.jpg`;
+        const url = this.render(slide);
+        if (native) {
+          await Filesystem.writeFile({
+            path: `${DIR}/${name}`,
+            data: url.slice(url.indexOf(',') + 1),
+            directory: Directory.Cache,
+            recursive: true,
+          });
+        } else {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          a.click();
+        }
+        names.push(name);
+      }
+      if (native) await ShareImages.share({ names });
+    } catch (e) {
+      this.diag.log(`recap: compartilhar falhou (${(e as Error).message})`);
+      this.notice.show('Não consegui compartilhar as imagens. Tente de novo.');
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  private render(slide: Slide): string {
+    const canvas = document.createElement('canvas');
+    canvas.width = SLIDE_W;
+    canvas.height = SLIDE_H;
+    slide.draw(canvas.getContext('2d')!, Infinity, this.coverOf);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  }
+
+  /** O canvas só usa a fonte se ela já estiver carregada. */
+  private async loadFonts(): Promise<void> {
+    await Promise.all(
+      ['400 40px "Recap Display"', '700 40px "Recap Text"', '900 40px "Recap Text"'].map((f) =>
+        document.fonts.load(f, 'ãçé0').catch(() => []),
+      ),
+    );
+  }
+
+  private async loadImages(recap: Recap): Promise<void> {
+    const images = new Map<string, CanvasImageSource>();
+    const queue = recap.series.slice(0, MURAL_COVERS).filter((s) => s.coverUrl);
+    const worker = async () => {
+      for (let s = queue.shift(); s; s = queue.shift()) {
+        const img = await this.loadImage(s.seriesId, s.coverUrl!).catch(() => null);
+        if (img) images.set(s.seriesId, img);
+      }
+    };
+    await Promise.race([
+      Promise.all(Array.from({ length: 6 }, worker)),
+      sleep(COVERS_TIMEOUT_MS).then(() => (queue.length = 0)),
+    ]);
+    this.images = images;
+  }
+
+  /**
+   * A capa salva no aparelho; se ainda não há, baixa por fora do WebView. Uma imagem de outro site
+   * direto no canvas impediria de exportá-lo.
+   */
+  private async loadImage(seriesId: string, url: string): Promise<HTMLImageElement> {
+    const img = new Image();
+    const local = this.covers.local()[keyOf(seriesId)];
+    if (local) img.src = local;
+    else if (Capacitor.isNativePlatform()) {
+      const res = await CapacitorHttp.request({
+        url,
+        method: 'GET',
+        responseType: 'blob',
+        connectTimeout: 10_000,
+        readTimeout: 15_000,
+      });
+      if (res.status !== 200 || typeof res.data !== 'string') throw new Error(`HTTP ${res.status}`);
+      img.src = `data:image/jpeg;base64,${res.data}`;
+    } else {
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+    }
+    await img.decode();
+    return img;
+  }
+}

@@ -6,6 +6,7 @@ import { NavService } from '../state/nav.service';
 import { NoticeService } from '../state/notice.service';
 import { openEpisode } from '../state/open-episode';
 import { RadarState } from '../state/radar.state';
+import { RecapState } from '../state/recap.state';
 import { WatchingState } from '../state/watching.state';
 import { WidgetSync } from '../state/widget-sync.service';
 import { relativeTime } from '../text';
@@ -23,6 +24,7 @@ export class NowView {
   protected readonly w = inject(WidgetSync);
   protected readonly watching = inject(WatchingState);
   protected readonly radar = inject(RadarState);
+  protected readonly recap = inject(RecapState);
   protected readonly settings = inject(SettingsService);
   protected readonly relative = (iso: string | null) => relativeTime(iso);
 

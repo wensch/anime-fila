@@ -6,6 +6,7 @@ import { UpdateService } from '../update.service';
 import { BackState, backAction } from '../navigation';
 import { DataStore } from './data.store';
 import { HistoryState } from './history.state';
+import { RecapState } from './recap.state';
 import { RemovalService } from './removal.service';
 import { HistoryMode, Tab } from './tabs';
 
@@ -18,6 +19,7 @@ export class NavService {
   private readonly history = inject(HistoryState);
   private readonly removal = inject(RemovalService);
   private readonly update = inject(UpdateService);
+  private readonly recap = inject(RecapState);
 
   readonly tab = signal<Tab>('now');
   readonly menuOpen = signal(false);
@@ -127,6 +129,7 @@ export class NavService {
     const state: BackState = {
       updateOpen: this.update.available() !== null,
       updateBusy: this.update.progress() !== null,
+      recapOpen: this.recap.active(),
       scanning: this.removal.scanning(),
       removing: this.removal.removing(),
       pendingOpen: this.removal.pending() !== null,
@@ -142,6 +145,8 @@ export class NavService {
     switch (backAction(state)) {
       case 'closeUpdate':
         return this.update.dismiss();
+      case 'closeRecap':
+        return this.recap.close();
       case 'closePending':
         return this.removal.closePending();
       case 'closeMenu':

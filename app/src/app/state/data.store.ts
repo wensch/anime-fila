@@ -82,6 +82,8 @@ export class DataStore {
   readonly coverageFrom = computed(() => coverageStart(this.episodes()));
 
   lastRefreshAt = 0;
+  /** Termina quando as capas, temporadas e gêneros da última busca já foram consultados. */
+  catalogReady: Promise<void> = Promise.resolve();
   /** Sobe a cada logout: resposta atrasada de antes dele é descartada (não ressuscita a conta antiga). */
   private authEpoch = 0;
   private resolvingQueue = false;
@@ -169,13 +171,17 @@ export class DataStore {
 
   // ---- dados ----
 
-  async refresh(): Promise<void> {
+  /**
+   * Busca o histórico e junta ao guardado. Devolve se a Crunchyroll pode ter mais do que entregou
+   * (null = a busca falhou). `max` só vale para esta busca; o padrão é a opção "Carregar até".
+   */
+  async refresh(max = this.settings.maxEpisodes()): Promise<boolean | null> {
     const epoch = this.authEpoch;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const scan = await this.cr.scanHistory(this.settings.maxEpisodes());
-      if (epoch !== this.authEpoch) return; // saiu da conta durante a carga
+      const scan = await this.cr.scanHistory(max);
+      if (epoch !== this.authEpoch) return null; // saiu da conta durante a carga
       // O que saiu da janela da API continua guardado no aparelho (histórico acumulado).
       if (scan.episodes.length === 0 && this.episodes().length > 0) {
         this.notice.show('A Crunchyroll devolveu o histórico vazio: mantive o último guardado.');
@@ -190,11 +196,13 @@ export class DataStore {
       this.lastRefreshAt = Date.now();
       this.loaded.set(true);
       this.fire('refreshed');
-      void this.loadCovers();
+      this.catalogReady = this.loadCovers();
       void this.loadWatchlist();
       void this.resolveQueue();
+      return scan.capped;
     } catch (e) {
       if (epoch === this.authEpoch) this.handleError(e);
+      return null;
     } finally {
       this.loading.set(false);
     }

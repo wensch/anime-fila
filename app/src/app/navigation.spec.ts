@@ -4,6 +4,7 @@ import { BackState, backAction } from './navigation';
 const base: BackState = {
   updateOpen: false,
   updateBusy: false,
+  recapOpen: false,
   scanning: false,
   removing: false,
   pendingOpen: false,
@@ -41,6 +42,10 @@ describe('botão Voltar', () => {
     expect(backAction(st({ tab: 'history', drilling: true, episodesSelected: 2 }))).toBe(
       'clearEpisodeSelection',
     );
+  });
+  it('o recap aberto fecha antes de qualquer outra coisa, menos do aviso de atualização', () => {
+    expect(backAction(st({ recapOpen: true, menuOpen: true, tab: 'season' }))).toBe('closeRecap');
+    expect(backAction(st({ recapOpen: true, updateOpen: true }))).toBe('closeUpdate');
   });
   it('durante remoção ou conferência, Voltar não faz nada', () => {
     expect(backAction(st({ removing: true, pendingOpen: true }))).toBe('consume');
