@@ -7,6 +7,7 @@ import { DiagnosticsService } from '../diagnostics.service';
 import { FULL_SCAN_LIMIT } from '../endpoints';
 import { buildRecap, Recap } from '../recap';
 import { CoverOf, MURAL_COVERS, recapSlides, Slide, SLIDE_H, SLIDE_W } from '../recap-slides';
+import { base64Chunks, encodeRecapVideo, VideoUnsupportedError } from '../recap-video';
 import { ShareImages } from '../share-images';
 import { recapYear } from '../year-text';
 import { DataStore } from './data.store';
@@ -45,6 +46,11 @@ export class RecapState {
   /** O recap acabou de sair da espera: a capa continua dela, sem repetir a entrada. */
   fromLoading = false;
   readonly sharing = signal(false);
+  /** Andamento do vídeo (0..1); null = nenhum sendo montado. */
+  readonly video = signal<number | null>(null);
+  private videoReady = false;
+  /** Sobe a cada vídeo pedido ou cancelado: um que foi cancelado não volta se outro começar. */
+  private videoJob = 0;
   readonly slides = signal<Slide[]>([]);
   readonly index = signal(0);
   readonly current = computed<Slide | null>(() => this.slides()[this.index()] ?? null);
@@ -135,6 +141,9 @@ export class RecapState {
 
   close(): void {
     this.run++;
+    this.videoJob++;
+    this.video.set(null);
+    this.videoReady = false;
     this.preparing.set(false);
     this.slides.set([]);
     this.index.set(0);
@@ -149,7 +158,7 @@ export class RecapState {
 
   /** Gera as imagens prontas e abre o "Compartilhar" do Android. */
   async share(which: Slide[]): Promise<void> {
-    if (this.sharing() || which.length === 0) return;
+    if (this.sharing() || this.video() !== null || which.length === 0) return;
     this.sharing.set(true);
     try {
       const all = this.slides();
@@ -167,10 +176,7 @@ export class RecapState {
             recursive: true,
           });
         } else {
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = name;
-          a.click();
+          this.download(url, name);
         }
         names.push(name);
       }
@@ -181,6 +187,70 @@ export class RecapState {
     } finally {
       this.sharing.set(false);
     }
+  }
+
+  cancelVideo(): void {
+    this.videoJob++;
+    this.video.set(null);
+  }
+
+  /** Monta o vídeo do recap no aparelho e abre o "Compartilhar". Da segunda vez, só compartilha. */
+  async shareVideo(): Promise<void> {
+    if (this.video() !== null || this.sharing()) return;
+    const job = ++this.videoJob;
+    const name = `recap-${this.year}.mp4`;
+    const native = Capacitor.isNativePlatform();
+    const cancelled = () => job !== this.videoJob;
+    this.video.set(0);
+    try {
+      if (!this.videoReady) {
+        if (native) await ShareImages.keepScreenOn({ on: true }).catch(() => undefined);
+        const start = performance.now();
+        const bytes = await encodeRecapVideo(this.slides(), this.coverOf, {
+          onProgress: (p) => !cancelled() && this.video.set(p),
+          isCancelled: cancelled,
+        });
+        if (!bytes || cancelled()) return;
+        this.diag.log(
+          `recap: vídeo de ${(bytes.length / 1e6).toFixed(1)} MB em ${((performance.now() - start) / 1000).toFixed(0)} s`,
+        );
+        if (native) await this.saveVideo(name, bytes);
+        else this.download(URL.createObjectURL(new Blob([bytes as BlobPart])), name);
+        if (cancelled()) return;
+        this.videoReady = native;
+      }
+      if (native) await ShareImages.share({ names: [name] });
+    } catch (e) {
+      this.diag.log(`recap: vídeo falhou (${(e as Error).message})`);
+      if (!cancelled())
+        this.notice.show(
+          e instanceof VideoUnsupportedError
+            ? 'Este celular não consegue montar o vídeo. As imagens funcionam.'
+            : 'Não consegui montar o vídeo. Tente de novo.',
+        );
+    } finally {
+      if (!cancelled()) this.video.set(null);
+      if (native && this.video() === null)
+        await ShareImages.keepScreenOn({ on: false }).catch(() => undefined);
+    }
+  }
+
+  /** Grava em pedaços: um vídeo inteiro de uma vez pesaria demais na ponte com o Android. */
+  private async saveVideo(name: string, bytes: Uint8Array): Promise<void> {
+    const file = { path: `${DIR}/${name}`, directory: Directory.Cache };
+    let first = true;
+    for (const data of base64Chunks(bytes)) {
+      if (first) await Filesystem.writeFile({ ...file, data, recursive: true });
+      else await Filesystem.appendFile({ ...file, data });
+      first = false;
+    }
+  }
+
+  private download(url: string, name: string): void {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
   }
 
   private render(slide: Slide): string {

@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
 import { DialogFocus } from '../dialog-focus';
 import { COVER_FROM_LOADING_S, drawLoading, SLIDE_H, SLIDE_W } from '../recap-slides';
 import { RecapState } from '../state/recap.state';
@@ -15,6 +15,7 @@ const ANIMATION_S = 6;
 })
 export class RecapView {
   protected readonly r = inject(RecapState);
+  protected readonly videoPercent = computed(() => Math.round((this.r.video() ?? 0) * 100));
   protected readonly width = SLIDE_W;
   protected readonly height = SLIDE_H;
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
