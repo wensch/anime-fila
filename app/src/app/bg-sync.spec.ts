@@ -317,3 +317,34 @@ describe('padrões da API vêm de um único lugar (endpoints.ts)', () => {
     expect(r.source).toBe('history');
   });
 });
+
+describe('perfil escolhido', () => {
+  const world = (own: unknown) => {
+    const used: string[] = [];
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const json = (data: unknown) =>
+        ({ ok: true, status: 200, json: async () => data }) as Response;
+      if (String(input).includes('/auth/v1/token'))
+        return String(init?.body).includes('grant_type=etp_rt_cookie')
+          ? json({ access_token: 'joao', refresh_token: 'r', profile_id: 'J', account_id: 'acc' })
+          : json(own);
+      used.push((init?.headers as Record<string, string>)['Authorization']);
+      return json({ data: [] });
+    }) as typeof fetch;
+    return { f, used };
+  };
+
+  it('os widgets buscam só com o token do perfil', async () => {
+    const w = world({ access_token: 'bia', profile_id: 'B' });
+    await run({ ...baseCfg(), profileId: 'B' }, { fetch: w.f, now: () => NOW });
+    expect(new Set(w.used)).toEqual(new Set(['Bearer bia']));
+  });
+
+  it('se o perfil não abre, não busca nada', async () => {
+    const w = world({});
+    await expect(
+      run({ ...baseCfg(), profileId: 'B' }, { fetch: w.f, now: () => NOW }),
+    ).rejects.toBeInstanceOf(BgError);
+    expect(w.used).toEqual([]);
+  });
+});

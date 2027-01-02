@@ -5,6 +5,7 @@ const base: BackState = {
   updateOpen: false,
   updateBusy: false,
   recapOpen: false,
+  profilesOpen: false,
   scanning: false,
   removing: false,
   pendingOpen: false,

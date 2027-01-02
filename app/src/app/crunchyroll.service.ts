@@ -19,6 +19,7 @@ import {
 } from './history';
 import { normalizeWatchlist } from './watchlist';
 import { NextEpisode, findNext, normalizeCatalogEpisodes, normalizeSeasons } from './queue';
+import { mustSwitch, normalizeProfiles, Profile, switchForm } from './profiles';
 import { PageFetch } from './page-fetch';
 import { DeleteOutcome, Episode, SeriesMeta } from './models';
 import { Session, SettingsService } from './settings.service';
@@ -94,7 +95,8 @@ export class CrunchyrollService {
           return;
         trying = true;
         try {
-          await this.requestToken();
+          // O perfil é escolhido depois: o guardado pode ser de outra conta.
+          await this.requestToken(null);
           await PageFetch.hide();
           done();
         } catch {
@@ -113,6 +115,7 @@ export class CrunchyrollService {
   async logout(): Promise<void> {
     this.authEpoch++;
     this.settings.setSession(null);
+    this.settings.setProfile(null);
     if (this.native) {
       try {
         await PageFetch.clearSession();
@@ -120,6 +123,28 @@ export class CrunchyrollService {
         this.diag.log(`sair: não foi possível limpar o WebView (${(e as Error).message})`);
       }
     }
+  }
+
+  /** Os perfis da conta e em qual o site abre. null = a Crunchyroll não entregou a lista. */
+  async listProfiles(): Promise<{ profiles: Profile[]; current: string | null } | null> {
+    const token = await this.cookieToken(); // sem trocar de perfil: vale mesmo se o escolhido sumiu
+    const res = await this.http('GET', this.settings.config().profilesPath, {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+    });
+    const list = res.ok ? normalizeProfiles(res.data) : null;
+    if (!list) {
+      if (res.ok) this.diag.log(`perfis: formato inesperado: ${shapeOf(res.data).slice(0, 300)}`);
+      return null;
+    }
+    this.diag.log(`perfis: ${list.profiles.length} na conta`);
+    return { profiles: list.profiles, current: token.profile_id ?? list.selected };
+  }
+
+  /** Passa a usar o perfil. Se a Crunchyroll recusar, tudo fica como estava. */
+  async useProfile(profile: Profile): Promise<void> {
+    await this.refreshing?.catch(() => undefined); // uma renovação antiga não pode valer depois da troca
+    await this.requestToken(profile.id);
+    this.settings.setProfile(profile);
   }
 
   /** Mostra o site em tela cheia para concluir uma verificação do Cloudflare; resolve ao fechar. */
@@ -525,9 +550,8 @@ export class CrunchyrollService {
     return { ok, status, data };
   }
 
-  /** Troca o cookie de sessão do site (etp_rt_cookie) por um access_token. */
-  private async requestToken(): Promise<Session> {
-    const epoch = this.authEpoch;
+  /** Troca o cookie de sessão do site (etp_rt_cookie) por um access_token, no perfil em que o site abre. */
+  private async cookieToken(): Promise<any> {
     const form = new URLSearchParams({
       grant_type: 'etp_rt_cookie',
       scope: 'offline_access',
@@ -546,6 +570,36 @@ export class CrunchyrollService {
     }
     const d = res.data ?? {};
     if (!d.access_token) throw new ApiError(502, 'Resposta de login sem access_token.');
+    return d;
+  }
+
+  /**
+   * Abre a sessão no perfil pedido. Se não der, falha: seguir no perfil de outra pessoa mostraria (e
+   * poderia apagar) o histórico dela.
+   */
+  private async requestToken(profileId = this.settings.profile()?.id ?? null): Promise<Session> {
+    const epoch = this.authEpoch;
+    let d = await this.cookieToken();
+    if (mustSwitch(d, profileId)) {
+      if (!d.refresh_token) this.diag.log(`perfil: resposta sem refresh_token: ${shapeOf(d)}`);
+      const res = await this.http('POST', AUTH_PATH, {
+        headers: {
+          Authorization: `Basic ${this.settings.config().basicAuth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        data: switchForm(d.refresh_token ?? '', profileId, this.settings.deviceId),
+      });
+      const opened = res.data?.profile_id;
+      if (!res.ok || !res.data?.access_token || (opened && opened !== profileId)) {
+        // Não é sessão expirada: o login continua valendo.
+        throw new ApiError(
+          res.status >= 500 || res.status === 429 ? res.status : 409,
+          'A Crunchyroll não abriu o perfil escolhido. Escolha de novo no menu, em Trocar perfil.',
+          'PROFILE',
+        );
+      }
+      d = { ...res.data, account_id: res.data.account_id ?? d.account_id };
+    }
     const session: Session = {
       accessToken: d.access_token,
       expiresAt: Date.now() + (Number(d.expires_in) || 300) * 1000,

@@ -109,6 +109,7 @@ export interface WidgetSyncConfig {
   locale: string;
   accountId: string | null;
   deviceId: string;
+  profileId: string | null;
 }
 
 /** Estado da atualização em segundo plano dos widgets (vem do plugin Android). */

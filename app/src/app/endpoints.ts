@@ -9,6 +9,8 @@ export interface ApiConfig {
   /** base64("client_id:client_secret") do cliente OAuth usado no login. */
   basicAuth: string;
   mePath: string;
+  /** Perfis da conta. */
+  profilesPath: string;
   historyPath: string;
   deletePath: string;
   /** Metadados (com imagens) de séries; {ids} = ids separados por vírgula. */
@@ -27,6 +29,7 @@ export const DEFAULT_CONFIG: ApiConfig = {
   // Cliente do site web (client_id "noaihdevm_6iyg0a8l0q", sem secret).
   basicAuth: 'bm9haWhkZXZtXzZpeWcwYThsMHE6',
   mePath: '/accounts/v1/me',
+  profilesPath: '/accounts/v1/me/multiprofile',
   historyPath: '/content/v2/{account}/watch-history',
   deletePath: '/content/v2/{account}/watch-history/{id}',
   objectsPath: '/content/v2/cms/objects/{ids}',
