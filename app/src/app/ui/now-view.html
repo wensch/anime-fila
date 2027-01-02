@@ -1,3 +1,25 @@
+@if (move.oldInstalled()) {
+  <section
+    class="mb-4 mt-2 rounded-xl border border-orange-900 bg-zinc-900 p-3"
+    aria-labelledby="move-title"
+  >
+    <h2 id="move-title" class="text-base font-semibold">O app antigo ainda está no celular</h2>
+    <p class="mt-1 text-sm text-zinc-300">
+      @if (move.moved()) {
+        Este é o CrunchySync novo, e o histórico guardado no antigo já veio para cá. Pode
+        desinstalar o antigo.
+      } @else {
+        Este é o CrunchySync novo. O histórico vem da Crunchyroll, mas episódios muito antigos podem
+        existir só no app antigo e se perdem ao desinstalar.
+      }
+      Se você usa o Isekanto ou os widgets, desinstale o antigo e configure de novo por aqui.
+    </p>
+    <button type="button" class="btn-primary mt-3" (click)="move.uninstallOld()">
+      Desinstalar o antigo
+    </button>
+  </section>
+}
+
 @if (recap.inSeason && data.episodes().length > 0) {
   <button
     type="button"

@@ -4,7 +4,9 @@ android {
     namespace = "dev.crunchysync.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "dev.crunchysync.app"
+        // Nome antigo: dev.crunchysync.app. O novo (app.mawen.crunchysync) é o registrado no Google.
+        // O workflow compila e publica os dois, cada um na sua release.
+        applicationId = (project.findProperty('appId') ?: 'dev.crunchysync.app').toString()
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode = (project.findProperty('versionCode') ?: '1').toString().toInteger()

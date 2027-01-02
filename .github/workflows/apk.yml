@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['app/**', '.github/workflows/apk.yml', '.github/como-instalar.md']
+    paths: ['app/**', '.github/workflows/apk.yml', '.github/como-instalar*.md']
   workflow_dispatch:
 
 permissions:
@@ -55,27 +55,37 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: ./gradlew assembleRelease -PversionCode=${{ github.run_number }}
+        run: |
+          for id in dev.crunchysync.app app.mawen.crunchysync; do
+            ./gradlew assembleRelease -PversionCode=${{ github.run_number }} -PappId=$id
+            mkdir -p "../apk/$id"
+            cp app/build/outputs/apk/release/app-release.apk "../apk/$id/CrunchySync.apk"
+          done
+          for id in dev.crunchysync.app app.mawen.crunchysync; do
+            "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2" dump packagename "../apk/$id/CrunchySync.apk" | grep -Fx "$id"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: CrunchySync-apk
-          path: app/android/app/build/outputs/apk/release/app-release.apk
+          path: app/apk/
 
-      # Release fixa "apk-latest": abra a página no celular e baixe o APK.
+      # Duas releases fixas: "crunchysync" tem o app registrado no Google (app.mawen.crunchysync, o
+      # link dos amigos) e "apk-latest" tem o app de nome antigo, que se atualiza por ela.
       # Só a branch principal vira atualização no celular; as outras apenas conferem se compila.
-      - name: Publish release
+      - name: Publish releases
         if: github.ref_name == github.event.repository.default_branch || github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # O nome do arquivo na release precisa ser CrunchySync.apk (o app baixa por esse link).
-          cp android/app/build/outputs/apk/release/app-release.apk CrunchySync.apk
-          gh release delete apk-latest --cleanup-tag --yes || true
-          gh release create apk-latest \
-            "CrunchySync.apk" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "CrunchySync (APK mais recente)" \
-            --notes "$(cat ../.github/como-instalar.md)
+          publica() { # tag, id do app, título, guia, tipo
+            gh release delete "$1" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+            gh release create "$1" "apk/$2/CrunchySync.apk" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "$5" --title "$3" \
+              --notes "$(cat "../.github/$4")
 
           Build #${{ github.run_number }} do commit $GITHUB_SHA"
+          }
+          publica crunchysync app.mawen.crunchysync "CrunchySync" como-instalar.md --latest
+          publica apk-latest dev.crunchysync.app "CrunchySync antigo" como-instalar-antigo.md --prerelease

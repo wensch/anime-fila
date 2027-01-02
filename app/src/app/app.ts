@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { UpdateService } from './update.service';
 import { DataStore } from './state/data.store';
 import { HistoryState } from './state/history.state';
+import { MoveState } from './state/move.state';
 import { NavService } from './state/nav.service';
 import { NoticeService } from './state/notice.service';
 import { RadarState } from './state/radar.state';
@@ -46,6 +47,8 @@ export class App {
   protected readonly recap = inject(RecapState);
   // Só precisa existir: envia a lista aos widgets da tela inicial sempre que ela muda.
   private readonly widgets = inject(WidgetSync);
+  // Só precisa existir: no app antigo, deixa o histórico pronto para o de nome novo.
+  private readonly move = inject(MoveState);
 
   protected readonly skeletons = [1, 2, 3, 4, 5, 6];
   /** Rolou o bastante para mostrar o botão "voltar ao topo". */

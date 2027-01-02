@@ -1,10 +1,11 @@
+import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Injectable, inject, signal } from '@angular/core';
 import { AppUpdater } from './app-updater';
 import { BUILD_NUMBER } from './build-info';
 import { DiagnosticsService } from './diagnostics.service';
-import { APK_URL, RELEASE_API, isNewer, parseBuildNumber } from './update';
+import { apkUrl, isNewer, parseBuildNumber, releaseApi, releaseTag } from './update';
 
 /** Avisa quando há um APK mais novo na release e abre o download. */
 @Injectable({ providedIn: 'root' })
@@ -23,6 +24,8 @@ export class UpdateService {
   /** Resultado da última checagem manual, para mostrar ao usuário. */
   readonly lastResult = signal<string | null>(null);
 
+  /** Release deste app (o de nome antigo e o novo têm cada um a sua). */
+  private tag = releaseTag('');
   private lastCheckAt = 0;
 
   /** Checa ao voltar ao app, no máximo a cada 10 minutos e sem interromper um download. */
@@ -40,8 +43,9 @@ export class UpdateService {
     }
     this.checking.set(true);
     try {
+      if (Capacitor.isNativePlatform()) this.tag = releaseTag((await App.getInfo()).id);
       const res = await CapacitorHttp.request({
-        url: RELEASE_API,
+        url: releaseApi(this.tag),
         method: 'GET',
         headers: { Accept: 'application/vnd.github+json' },
         connectTimeout: 10000,
@@ -74,7 +78,7 @@ export class UpdateService {
 
   /** Baixa o APK dentro do app e abre o instalador do Android (uma confirmação do sistema). */
   async download(): Promise<void> {
-    const url = this.downloadUrl ?? APK_URL;
+    const url = this.downloadUrl ?? apkUrl(this.tag);
     if (!Capacitor.isNativePlatform()) {
       await Browser.open({ url });
       this.dismiss();
@@ -103,7 +107,7 @@ export class UpdateService {
 
   /** Reserva: abre o download no navegador. */
   async downloadInBrowser(): Promise<void> {
-    await Browser.open({ url: this.downloadUrl ?? APK_URL });
+    await Browser.open({ url: this.downloadUrl ?? apkUrl(this.tag) });
   }
 
   dismiss(): void {

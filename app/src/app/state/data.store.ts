@@ -21,6 +21,7 @@ import {
   mergeArchive,
 } from '../history';
 import { Episode, SeriesMeta } from '../models';
+import { MovedHistory } from '../move';
 import { seasonOptions, seasonsBySeries } from '../months';
 import { NextState, needsResolve } from '../queue';
 import { SettingsService } from '../settings.service';
@@ -210,6 +211,20 @@ export class DataStore {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /**
+   * Junta o histórico acumulado pelo app antigo (ver `MoveState`). Recusa se for de outra conta.
+   * Sem sessão ele só fica guardado, e aparece depois que a pessoa entrar.
+   */
+  adopt(old: MovedHistory): boolean {
+    const owner = this.settings.session()?.accountId ?? this.settings.historyOwner();
+    if (owner && owner !== old.owner) return false;
+    const here = this.episodes();
+    this.settings.setHistoryOwner(old.owner);
+    this.episodes.set(mergeArchive(here, old.episodes, true, ARCHIVE_MAX));
+    this.settings.saveHistoryCache(this.episodes());
+    return true;
   }
 
   /** Tira da fila (e dos widgets) o que acabou de sair do histórico. */

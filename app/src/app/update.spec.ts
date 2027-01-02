@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNewer, parseBuildNumber } from './update';
+import { isNewer, parseBuildNumber, releaseTag } from './update';
 
 describe('atualização', () => {
   it('lê o número do build do texto da release', () => {
@@ -13,5 +13,10 @@ describe('atualização', () => {
     expect(isNewer(8, 9)).toBe(false);
     expect(isNewer(null, 9)).toBe(false);
     expect(isNewer(50, 0)).toBe(false);
+  });
+
+  it('cada app se atualiza pela própria release', () => {
+    expect(releaseTag('dev.crunchysync.app')).toBe('apk-latest');
+    expect(releaseTag('app.mawen.crunchysync')).toBe('crunchysync');
   });
 });
