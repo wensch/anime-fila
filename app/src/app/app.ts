@@ -13,6 +13,7 @@ import { DiagnosticsPanel } from './ui/diagnostics-panel';
 import { HistoryToolbar } from './ui/history-toolbar';
 import { HistoryView } from './ui/history-view';
 import { NowView } from './ui/now-view';
+import { ProfileDialog } from './ui/profile-dialog';
 import { RecapView } from './ui/recap-view';
 import { RemoveDialog } from './ui/remove-dialog';
 import { SeasonView } from './ui/season-view';
@@ -29,6 +30,7 @@ import { UpdateDialog } from './ui/update-dialog';
     HistoryToolbar,
     HistoryView,
     NowView,
+    ProfileDialog,
     RecapView,
     RemoveDialog,
     SeasonView,
@@ -79,6 +81,11 @@ export class App {
   protected async doLogout(): Promise<void> {
     this.nav.menuOpen.set(false);
     await this.data.logout();
+  }
+
+  protected openProfiles(): void {
+    this.nav.menuOpen.set(false);
+    if (!this.removal.removing() && !this.removal.scanning()) void this.data.openProfiles();
   }
 
   protected openRecap(): void {

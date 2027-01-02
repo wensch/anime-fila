@@ -27,6 +27,7 @@ import {
   normalizeCatalogEpisodes,
   normalizeSeasons,
 } from './queue';
+import { mustSwitch, switchForm } from './profiles';
 import { radarData } from './radar';
 import { WidgetPushItem, toWidgetPayload } from './widget';
 import { normalizeWatchlist } from './watchlist';
@@ -38,6 +39,8 @@ import { normalizeWatchlist } from './watchlist';
 export interface BgConfig extends Partial<ApiConfig> {
   accountId: string | null;
   deviceId: string;
+  /** Perfil escolhido no app (ausente = o que o site abrir). */
+  profileId?: string | null;
   /** Resultado da busca do próximo episódio de cada série, da execução anterior. */
   next: Record<string, NextState>;
   /** Ligado ao Radar de Animes: além da fila, devolve o que foi visto. */
@@ -98,21 +101,32 @@ export async function run(input: BgConfig, deps?: Partial<BgDeps>): Promise<BgRe
     device_id: cfg.deviceId,
     device_type: 'Chrome on Android',
   });
-  const tokenRes = await d.fetch(cfg.baseUrl + AUTH_PATH, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${cfg.basicAuth}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: form.toString(),
-    credentials: 'include',
-  });
+  const askToken = (body: string) =>
+    d.fetch(cfg.baseUrl + AUTH_PATH, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${cfg.basicAuth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body,
+      credentials: 'include',
+    });
+  const tokenRes = await askToken(form.toString());
   if (tokenRes.status === 400 || tokenRes.status === 401) {
     throw new BgError('SESSION', `token ${tokenRes.status}`);
   }
   if (!tokenRes.ok) throw new BgError('HTTP', `token ${tokenRes.status}`);
-  const tok: any = await tokenRes.json();
+  let tok: any = await tokenRes.json();
+  const profileId = cfg.profileId ?? null;
+  if (tok?.access_token && mustSwitch(tok, profileId)) {
+    const res = await askToken(switchForm(tok.refresh_token ?? '', profileId, cfg.deviceId));
+    const own: any = res.ok ? await res.json() : null;
+    // Nunca segue no perfil de outra pessoa: os widgets ficam com a última lista.
+    if (!own?.access_token || (own.profile_id && own.profile_id !== profileId))
+      throw new BgError('HTTP', `perfil ${res.status}`);
+    tok = { ...own, account_id: own.account_id ?? tok.account_id };
+  }
   if (!tok?.access_token) throw new BgError('HTTP', 'resposta sem access_token');
   const accountId: string | null = tok.account_id ?? cfg.accountId;
   if (!accountId) throw new BgError('HTTP', 'sem account_id');

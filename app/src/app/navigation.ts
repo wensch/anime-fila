@@ -4,6 +4,8 @@ export interface BackState {
   updateBusy: boolean;
   /** O recap do ano está aberto, por cima de tudo. */
   recapOpen: boolean;
+  /** A escolha de perfil está aberta. */
+  profilesOpen: boolean;
   scanning: boolean;
   removing: boolean;
   pendingOpen: boolean;
@@ -21,6 +23,7 @@ export type BackAction =
   | 'consume'
   | 'closeUpdate'
   | 'closeRecap'
+  | 'closeProfiles'
   | 'closePending'
   | 'closeMenu'
   | 'closeDiag'
@@ -38,6 +41,7 @@ export type BackAction =
  */
 export function backAction(s: BackState): BackAction {
   if (s.updateOpen) return s.updateBusy ? 'consume' : 'closeUpdate';
+  if (s.profilesOpen) return 'closeProfiles';
   if (s.recapOpen) return 'closeRecap';
   if (s.scanning || s.removing) return 'consume';
   if (s.pendingOpen) return 'closePending';

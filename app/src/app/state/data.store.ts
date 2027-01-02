@@ -23,9 +23,12 @@ import {
 import { Episode, SeriesMeta } from '../models';
 import { MovedHistory } from '../move';
 import { seasonOptions, seasonsBySeries } from '../months';
+import { Profile } from '../profiles';
 import { NextState, needsResolve } from '../queue';
 import { SettingsService } from '../settings.service';
 import { NoticeService } from './notice.service';
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type HookName = 'logout' | 'expired' | 'refreshed';
 
@@ -53,6 +56,15 @@ export class DataStore {
   readonly challenge = signal(false);
   readonly loginBusy = signal(false);
   readonly loginError = signal<string | null>(null);
+
+  /** Perfis para escolher (null = a janela está fechada). */
+  readonly profileChoices = signal<Profile[] | null>(null);
+  /** O perfil em uso, marcado na janela. */
+  readonly currentProfile = signal<string | null>(null);
+  /** Ainda não se sabe de quem é o histórico: a janela não fecha sem escolha. */
+  readonly mustChooseProfile = signal(false);
+  readonly profileBusy = signal(false);
+  readonly profileError = signal<string | null>(null);
 
   /** Capas oficiais por série (cache local + busca após carregar o histórico). */
   readonly covers = signal<Record<string, string>>(this.settings.loadCovers());
@@ -104,8 +116,14 @@ export class DataStore {
     if (this.loggedIn()) {
       // Mostra na hora a última lista guardada e atualiza por trás.
       if (cached.length > 0) this.loaded.set(true);
-      void this.refresh();
+      void this.start();
     }
+  }
+
+  private async start(): Promise<void> {
+    // Quem entrou antes de o app conhecer perfis escolhe uma vez.
+    if (this.settings.profile() === null && !(await this.settleProfile())) return;
+    await this.refresh();
   }
 
   /** Registra o que fazer quando a pessoa sai da conta, a sessão expira ou a lista é recarregada. */
@@ -124,7 +142,7 @@ export class DataStore {
     this.loginError.set(null);
     try {
       await this.cr.login();
-      await this.refresh();
+      if (await this.settleProfile()) await this.refresh();
     } catch (e) {
       this.loginError.set(e instanceof Error ? e.message : 'Falha no login.');
     } finally {
@@ -135,6 +153,14 @@ export class DataStore {
   async logout(): Promise<void> {
     this.authEpoch++;
     await this.cr.logout();
+    this.mustChooseProfile.set(false);
+    this.profileChoices.set(null);
+    this.forget();
+  }
+
+  /** Esquece tudo que é da pessoa (saiu da conta ou trocou de perfil). */
+  private forget(): void {
+    this.authEpoch++;
     this.settings.clearHistoryCache();
     this.settings.clearNext();
     this.settings.saveQueue(null);
@@ -146,6 +172,94 @@ export class DataStore {
     this.loginError.set(null);
     this.challenge.set(false);
     this.fire('logout');
+  }
+
+  // ---- perfis ----
+
+  /**
+   * Decide o perfil depois de entrar: o já escolhido, o único da conta, ou abre a janela. Devolve se já
+   * dá para buscar o histórico.
+   */
+  private async settleProfile(): Promise<boolean> {
+    const epoch = this.authEpoch;
+    const chosen = this.settings.profile();
+    this.loading.set(true);
+    try {
+      const list = await this.cr.listProfiles().catch(() => null);
+      if (epoch !== this.authEpoch) return false;
+      const known = list?.profiles.find((p) => p.id === chosen?.id) ?? (list ? null : chosen);
+      if (known) {
+        await this.cr.useProfile(known);
+      } else if (list?.profiles.length === 1) {
+        if (chosen) this.forget();
+        this.settings.setProfile(list.profiles[0]);
+      } else if (list) {
+        this.currentProfile.set(list.current);
+        this.mustChooseProfile.set(true);
+        this.profileError.set(null);
+        this.profileChoices.set(list.profiles);
+        return false;
+      }
+      return true; // sem a lista, segue como antes e tenta de novo na próxima abertura
+    } catch (e) {
+      if (epoch === this.authEpoch) this.handleError(e);
+      return false;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** "Trocar perfil", no menu. */
+  async openProfiles(): Promise<void> {
+    if (this.profileBusy()) return;
+    const epoch = this.authEpoch;
+    this.profileBusy.set(true);
+    try {
+      const list = await this.cr.listProfiles().catch(() => null);
+      if (epoch !== this.authEpoch) return;
+      if (!list) return this.notice.show('Não consegui buscar os perfis. Tente de novo.');
+      if (list.profiles.length === 1) return this.notice.show('Esta conta só tem um perfil.');
+      this.currentProfile.set(this.settings.profile()?.id ?? list.current);
+      this.profileError.set(null);
+      this.profileChoices.set(list.profiles);
+    } finally {
+      this.profileBusy.set(false);
+    }
+  }
+
+  closeProfiles(): void {
+    if (!this.mustChooseProfile() && !this.profileBusy()) this.profileChoices.set(null);
+  }
+
+  async chooseProfile(profile: Profile): Promise<void> {
+    if (this.profileBusy()) return;
+    this.profileBusy.set(true);
+    this.profileError.set(null);
+    try {
+      while (this.loading()) await sleep(100); // uma busca do perfil anterior termina antes da troca
+      const before = this.settings.profile()?.id ?? this.currentProfile();
+      await this.cr.useProfile(profile);
+      // O histórico guardado é do perfil anterior: nada dele pode aparecer (nem ser apagado) neste.
+      if (profile.id !== before) this.forget();
+      this.mustChooseProfile.set(false);
+      this.profileChoices.set(null);
+      void this.refresh();
+    } catch (e) {
+      if (e instanceof SessionExpiredError || (e instanceof ApiError && e.status === 401)) {
+        this.mustChooseProfile.set(false);
+        this.profileChoices.set(null);
+        this.settings.setSession(null);
+        this.handleError(new SessionExpiredError('Sessão expirada'));
+      } else {
+        this.profileError.set(
+          e instanceof ApiError && e.code !== 'PROFILE'
+            ? e.message
+            : 'A Crunchyroll não abriu esse perfil. Se ele tiver PIN, tire o PIN no site e tente de novo.',
+        );
+      }
+    } finally {
+      this.profileBusy.set(false);
+    }
   }
 
   /** Abre o site para concluir a verificação do Cloudflare e tenta de novo. */
@@ -181,6 +295,7 @@ export class DataStore {
     max = this.settings.maxEpisodes(),
     onProgress?: (episodes: number) => void,
   ): Promise<boolean | null> {
+    if (this.profileChoices() !== null) return null; // ainda escolhendo de quem é o histórico
     const epoch = this.authEpoch;
     this.loading.set(true);
     this.error.set(null);
@@ -264,6 +379,7 @@ export class DataStore {
         for (let e = todo.shift(); e; e = todo.shift()) {
           try {
             const next = await this.cr.resolveNext(e);
+            if (epoch !== this.authEpoch) return;
             if (next === undefined) {
               this.queueFailedAt.set(e.seriesId, Date.now());
               continue;

@@ -224,8 +224,20 @@ final class BackgroundSync {
         onFinish.run();
     }
 
+    /** O perfil foi trocado no app durante a busca: o resultado é de outra pessoa. */
+    private boolean profileChanged() throws Exception {
+        String now = SyncStore.config(ctx);
+        if (now == null) return false;
+        return !new JSONObject(now).optString("profileId", "")
+                .equals(new JSONObject(cfgJson).optString("profileId", ""));
+    }
+
     private void applyResult(String json) {
         try {
+            if (profileChanged()) {
+                main.post(() -> failNow("o perfil mudou"));
+                return;
+            }
             JSONObject r = new JSONObject(json);
             JSONArray items = r.getJSONArray("items");
             SyncStore.saveNext(ctx, r.getJSONObject("next").toString());

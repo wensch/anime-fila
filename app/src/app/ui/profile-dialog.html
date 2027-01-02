@@ -1,0 +1,56 @@
+@if (data.profileChoices(); as profiles) {
+  <div
+    class="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="dlg-profile-title"
+    (keydown.escape)="data.closeProfiles()"
+  >
+    <div
+      appDialogFocus
+      class="flex max-h-full w-full max-w-sm flex-col gap-4 rounded-2xl bg-zinc-900 p-5 outline-none"
+    >
+      <div>
+        <h2 id="dlg-profile-title" class="text-lg font-semibold">Qual é o seu perfil?</h2>
+        <p class="mt-1 text-sm text-zinc-300">
+          O histórico, os widgets e o recap são só do perfil escolhido. Ao trocar, o Isekanto é
+          desconectado.
+        </p>
+      </div>
+      <ul class="-mx-1 min-h-0 space-y-2 overflow-y-auto px-1 py-1">
+        @for (p of profiles; track p.id) {
+          <li>
+            <button
+              type="button"
+              class="btn w-full justify-start gap-3 text-left text-base"
+              [disabled]="data.profileBusy()"
+              [attr.aria-current]="p.id === data.currentProfile() ? 'true' : null"
+              (click)="data.chooseProfile(p)"
+            >
+              <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+              @if (p.id === data.currentProfile()) {
+                <span class="shrink-0 text-sm font-normal text-zinc-400">Aberto agora</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+      @if (data.profileError(); as msg) {
+        <p role="alert" class="text-sm text-amber-300">{{ msg }}</p>
+      }
+      <p class="text-sm text-zinc-400" aria-live="polite" [class.hidden]="!data.profileBusy()">
+        Abrindo o perfil…
+      </p>
+      @if (!data.mustChooseProfile()) {
+        <button
+          type="button"
+          class="btn w-full"
+          [disabled]="data.profileBusy()"
+          (click)="data.closeProfiles()"
+        >
+          Cancelar
+        </button>
+      }
+    </div>
+  </div>
+}

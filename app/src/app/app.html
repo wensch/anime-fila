@@ -1,7 +1,13 @@
 <main
   class="mx-auto max-w-5xl px-4 pb-28"
-  [attr.inert]="removal.pending() || update.available() || recap.active() ? '' : null"
-  [attr.aria-hidden]="removal.pending() || update.available() || recap.active() ? 'true' : null"
+  [attr.inert]="
+    removal.pending() || update.available() || recap.active() || data.profileChoices() ? '' : null
+  "
+  [attr.aria-hidden]="
+    removal.pending() || update.available() || recap.active() || data.profileChoices()
+      ? 'true'
+      : null
+  "
 >
   <header
     class="flex items-center justify-between gap-3 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]"
@@ -69,6 +75,12 @@
             </button>
           }
           @if (data.loggedIn()) {
+            <button type="button" role="menuitem" class="menu-item" (click)="openProfiles()">
+              <span class="shrink-0">Trocar perfil</span>
+              @if (data.settings.profile(); as p) {
+                <span class="ml-auto min-w-0 truncate pl-3 text-zinc-400">{{ p.name }}</span>
+              }
+            </button>
             <button type="button" role="menuitem" class="menu-item" (click)="doLogout()">
               Sair da conta
             </button>
@@ -287,5 +299,6 @@
 }
 
 <app-recap-view />
+<app-profile-dialog />
 <app-remove-dialog />
 <app-update-dialog />

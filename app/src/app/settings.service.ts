@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { Episode, SeriesMeta } from './models';
 import { ContinueItem, slimForStorage } from './history';
+import type { Profile } from './profiles';
 import type { NextState } from './queue';
 import {
   DEFAULT_WIDGET_SIZE,
@@ -35,6 +36,7 @@ const KEY_META = 'crunchysync.meta';
 
 interface Stored {
   session: Session | null;
+  profile: Profile | null;
   config: ApiConfig;
   deviceId: string;
   maxEpisodes: number;
@@ -53,6 +55,7 @@ function load(): Stored {
     if (parsed) {
       return {
         session: parsed.session ?? null,
+        profile: typeof parsed.profile?.id === 'string' ? parsed.profile : null,
         config: safeConfig({ ...DEFAULT_CONFIG, ...parsed.config }),
         deviceId: parsed.deviceId || crypto.randomUUID(),
         maxEpisodes: EPISODE_LIMITS.includes(parsed.maxEpisodes)
@@ -67,6 +70,7 @@ function load(): Stored {
   }
   return {
     session: null,
+    profile: null,
     config: { ...DEFAULT_CONFIG },
     deviceId: crypto.randomUUID(),
     maxEpisodes: DEFAULT_MAX_EPISODES,
@@ -83,6 +87,8 @@ function load(): Stored {
 export class SettingsService {
   private readonly initial = load();
   readonly session = signal<Session | null>(this.initial.session);
+  /** O perfil da Crunchyroll escolhido (null = ainda não se sabe; vale o que o site abrir). */
+  readonly profile = signal<Profile | null>(this.initial.profile);
   readonly config = signal<ApiConfig>(this.initial.config);
   readonly deviceId = this.initial.deviceId;
   /** Quantos episódios do histórico carregar (filtro "Carregar até"). */
@@ -90,6 +96,11 @@ export class SettingsService {
 
   setSession(session: Session | null): void {
     this.session.set(session);
+    this.persist();
+  }
+
+  setProfile(profile: Profile | null): void {
+    this.profile.set(profile);
     this.persist();
   }
 
@@ -269,6 +280,7 @@ export class SettingsService {
       );
       const data = {
         session: this.session(),
+        profile: this.profile(),
         config: overrides,
         deviceId: this.deviceId,
         maxEpisodes: this.maxEpisodes(),

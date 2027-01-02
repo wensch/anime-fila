@@ -408,3 +408,72 @@ describe('formato inesperado e privacidade', () => {
     expect((err as ApiError).message).toContain('{conta}');
   });
 });
+
+describe('perfis', () => {
+  /** Conta com dois perfis: o cookie abre sempre no João. */
+  const account = (over: { denyBia?: boolean } = {}) => {
+    const sent: URLSearchParams[] = [];
+    request.mockImplementation(
+      async (o: { url: string; data?: string; headers: Record<string, string> }) => {
+        const p = new URL(o.url).pathname;
+        if (p === '/auth/v1/token') {
+          const f = new URLSearchParams(o.data);
+          sent.push(f);
+          if (f.get('grant_type') === 'etp_rt_cookie')
+            return ok({
+              access_token: 'joao',
+              refresh_token: 'r1',
+              profile_id: 'P-joao',
+              account_id: 'acc',
+              expires_in: 300,
+            });
+          return over.denyBia
+            ? ok({}, 401)
+            : ok({ access_token: 'bia', profile_id: f.get('profile_id'), expires_in: 300 });
+        }
+        if (p.endsWith('/multiprofile'))
+          return ok({
+            profiles: [
+              { profile_id: 'P-joao', profile_name: 'João', is_selected: true },
+              { profile_id: 'P-bia', profile_name: 'Bia' },
+            ],
+          });
+        return ok({ data: [item(o.headers['Authorization'] === 'Bearer bia' ? 'bia' : 'joao')] });
+      },
+    );
+    return sent;
+  };
+  const bia = { id: 'P-bia', name: 'Bia' };
+
+  it('lista os perfis e diz em qual o site abre', async () => {
+    const { cr } = setup();
+    account();
+    expect(await cr.listProfiles()).toEqual({
+      profiles: [{ id: 'P-joao', name: 'João' }, bia],
+      current: 'P-joao',
+    });
+  });
+
+  it('o histórico passa a ser do perfil escolhido, também depois de renovar o token', async () => {
+    const { cr, settings } = setup();
+    const sent = account();
+    await cr.useProfile(bia);
+    expect(sent[1].get('grant_type')).toBe('refresh_token_profile_id');
+    expect(sent[1].get('refresh_token')).toBe('r1');
+    expect((await cr.listHistory(10))[0].episodeId).toBe('bia');
+    expect(settings.session()?.accountId).toBe('acc');
+    settings.setSession({ ...settings.session()!, expiresAt: 0 });
+    expect((await cr.listHistory(10))[0].episodeId).toBe('bia');
+  });
+
+  it('se o perfil não abre, nunca segue no de outra pessoa nem encerra a sessão', async () => {
+    const { cr, settings } = setup();
+    account({ denyBia: true });
+    await expect(cr.useProfile(bia)).rejects.toMatchObject({ code: 'PROFILE' });
+    expect(settings.profile()).toBeNull();
+    settings.setProfile(bia);
+    settings.setSession({ ...settings.session()!, expiresAt: 0 });
+    await expect(cr.listHistory(10)).rejects.toMatchObject({ code: 'PROFILE' });
+    expect(settings.session()).not.toBeNull();
+  });
+});

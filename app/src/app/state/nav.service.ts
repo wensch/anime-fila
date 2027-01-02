@@ -130,6 +130,7 @@ export class NavService {
       updateOpen: this.update.available() !== null,
       updateBusy: this.update.progress() !== null,
       recapOpen: this.recap.active(),
+      profilesOpen: this.data.profileChoices() !== null,
       scanning: this.removal.scanning(),
       removing: this.removal.removing(),
       pendingOpen: this.removal.pending() !== null,
@@ -147,6 +148,8 @@ export class NavService {
         return this.update.dismiss();
       case 'closeRecap':
         return this.recap.previewing() ? this.recap.closePreview() : this.recap.close();
+      case 'closeProfiles':
+        return this.data.closeProfiles();
       case 'closePending':
         return this.removal.closePending();
       case 'closeMenu':

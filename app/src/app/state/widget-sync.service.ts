@@ -80,6 +80,7 @@ export class WidgetSync {
         locale: cfg.locale,
         accountId: this.settings.session()?.accountId ?? null,
         deviceId: this.settings.deviceId,
+        profileId: this.settings.profile()?.id ?? null,
       };
       const key = JSON.stringify([items, config]);
       if (key === this.lastKey) return;
